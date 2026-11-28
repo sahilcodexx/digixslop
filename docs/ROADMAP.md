@@ -1,8 +1,8 @@
 # Development roadmap
 
-This branch currently contains planning and repository setup only. The items below describe future source increments, not completed functionality.
+This branch contains planning plus a minimal native shell with launcher assets, theme and welcome screen. The remaining items below describe future increments, not completed functionality.
 
-1. **Native foundation:** Android project, version catalog, Compose theme, navigation, onboarding and permission explanations.
+1. **Native foundation:** Android project, version catalog, Compose theme and welcome shell are present. Full navigation, onboarding and permission explanations remain planned.
 2. **Real usage:** platform data source, Room storage, idempotent imports, daily/hourly estimates and permission-revocation handling.
 3. **Today and Insights:** real-data dashboard, weekly trends, searchable usage and honest empty/error states.
 4. **Daily app limits:** tested Kotlin rule engine, app picker, limit editor, opt-in blocking service and essential-app exemptions.

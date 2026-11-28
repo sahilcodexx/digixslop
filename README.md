@@ -1,6 +1,6 @@
 # Unscroll
 
-A planned native Android app for more intentional phone use. Unscroll will combine understandable usage insights, voluntary app limits and focused time with a calm Material 3 experience.
+A native Android app in early development for more intentional phone use. Unscroll will combine understandable usage insights, voluntary app limits and focused time with a calm Material 3 experience.
 
 ## Product direction
 
@@ -11,7 +11,9 @@ A planned native Android app for more intentional phone use. Unscroll will combi
 
 ## Repository status
 
-This first increment records the product direction and foundation decisions. Application source will be introduced in later increments; this branch does not yet contain a buildable Android app.
+This branch now contains a minimal native Android foundation: Gradle setup, an app module, launcher assets, a Material 3 theme and a welcome screen. Usage tracking, blocking, focus and other product features will arrive in later increments.
+
+See [native foundation and build instructions](docs/NATIVE_FOUNDATION.md).
 
 - [Product brief](docs/PRODUCT_BRIEF.md)
 - [Design direction](docs/DESIGN_DIRECTION.md)
