@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">Unscroll</string>
+    <string name="welcome_title">A little less scroll.\nA little more life.</string>
+    <string name="welcome_body">Make room for what matters, one intentional moment at a time.</string>
+    <string name="foundation_status">Native foundation preview</string>
+    <string name="foundation_detail">Usage insights, voluntary app limits and focus sessions will arrive in later updates.</string>
+    <string name="privacy_direction">Built toward a local-first experience. No account or paid hosting required.</string>
+</resources>
