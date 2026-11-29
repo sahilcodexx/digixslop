@@ -1,8 +1,1 @@
-<resources>
-    <string name="app_name">Unscroll</string>
-    <string name="welcome_title">A little less scroll.\nA little more life.</string>
-    <string name="welcome_body">Make room for what matters, one intentional moment at a time.</string>
-    <string name="foundation_status">Native foundation preview</string>
-    <string name="foundation_detail">Usage insights, voluntary app limits and focus sessions will arrive in later updates.</string>
-    <string name="privacy_direction">Built toward a local-first experience. No account or paid hosting required.</string>
-</resources>
+<resources><string name="app_name">Unscroll</string><string name="accessibility_description">Optional app blocking. Unscroll observes app package changes to apply your limits. It does not read screen content, messages or passwords. Disable this service at any time in Android settings.</string><string name="return_to_day">Return to my day</string><string name="manage_limits">Manage my limits</string></resources>
