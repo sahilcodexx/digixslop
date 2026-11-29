@@ -11,6 +11,8 @@ compose-tooling = { module = "androidx.compose.ui:ui-tooling" }
 material3 = { module = "androidx.compose.material3:material3" }
 activity = { module = "androidx.activity:activity-compose", version = "1.11.0" }
 
+junit = { module = "junit:junit", version = "4.13.2" }
+
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
