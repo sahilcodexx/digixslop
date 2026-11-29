@@ -1,14 +1,15 @@
-# Development roadmap
+# Roadmap — honest feature status
 
-This branch contains planning plus a minimal native shell with launcher assets, theme and welcome screen. The remaining items below describe future increments, not completed functionality.
+The complete 27-screen product is not finished. This commit delivers an early vertical slice.
 
-1. **Native foundation:** Android project, version catalog, Compose theme and welcome shell are present. Full navigation, onboarding and permission explanations remain planned.
-2. **Real usage:** platform data source, Room storage, idempotent imports, daily/hourly estimates and permission-revocation handling.
-3. **Today and Insights:** real-data dashboard, weekly trends, searchable usage and honest empty/error states.
-4. **Daily app limits:** tested Kotlin rule engine, app picker, limit editor, opt-in blocking service and essential-app exemptions.
-5. **Focus:** custom durations, monotonic timing, pause/resume, persisted state and session history.
-6. **Local data controls:** settings, versioned backup/restore, export and deletion.
-7. **Advanced product features:** intentional opening pauses, schedules, shared budgets, Pomodoro, goals, challenges and widgets.
-8. **Production review:** rendered UI checks, physical-device blocking tests, performance/battery profiling, policy review and signed release preparation.
+| Phase | Delivered | Remaining |
+|---|---|---|
+| Foundation | Native project, Hilt ViewModel injection, version catalog, M3 theme, onboarding, four destinations, rail/settings | Full provider modules, repository interfaces, native splash, rendered preview review, more motion, full font-size review |
+| Usage | Real event reconstruction, daily/hourly estimates, opening/unlock estimates, Room day replacement | Incremental historical retention, archived-history fallback, multi-window/device audits, sessions table, categories |
+| Analytics | Today, seven-day chart, average, ranked apps, peak-hour rule, searchable usage list | Monthly filters, heatmaps, app details, categories, comparisons, rule effectiveness |
+| Blocking | Pure engine, daily-limit editor/picker/toggles, optional service, budget-boundary check, Home/manage exits | Device tests, schedules/group/editor UIs, pause/countdown/temporary access, strict friction, broader OEM exemptions |
+| Focus | Custom timer, presets, pause/resume, monotonic persistence, history | Pomodoro/breaks, focus-selected apps, DND, notifications, presets persistence, labels, partial-session history |
+| Personalization/data | Goal target, themes, JSON/CSV, restore validation, history/full reset | Goals/challenges/streaks, weekly report, Glance widgets, retention, date-selective deletion |
+| Production | Domain regression suite; build/visual results tracked separately | Integration/UI/device tests, performance/battery profiling, Play policy audit, signed release |
 
-Keep each increment coherent and reviewable. Record what was actually built and tested. Do not mark a feature complete solely because source files exist or Kotlin compiles.
+Next priority: get the preview on a physical Android phone, review visual quality and validate usage/blocking/permission changes. Then complete intentional opening and schedule/shared-budget flows using the tested engine. Avoid claiming all seven phases are complete.

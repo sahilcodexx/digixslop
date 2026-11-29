@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.unscroll.app.domain.DomainTest" tests="12" skipped="0" failures="0" errors="0" timestamp="2026-11-29T15:27:15.115Z" hostname="1d5a0734250c" time="0.058">
+  <properties/>
+  <testcase name="carryInIsClippedAndOpenSessionEndsAtQueryBoundary" classname="com.unscroll.app.domain.DomainTest" time="0.035"/>
+  <testcase name="expiredAllowanceDoesNotAllowAccess" classname="com.unscroll.app.domain.DomainTest" time="0.006"/>
+  <testcase name="rebootDoesNotConsumeUnknownElapsedTime" classname="com.unscroll.app.domain.DomainTest" time="0.0"/>
+  <testcase name="duplicateEventsDoNotDuplicateDuration" classname="com.unscroll.app.domain.DomainTest" time="0.006"/>
+  <testcase name="focusUsesMonotonicClockAndClampsAtZero" classname="com.unscroll.app.domain.DomainTest" time="0.001"/>
+  <testcase name="midnightScheduleUsesPreviousDaysMembership" classname="com.unscroll.app.domain.DomainTest" time="0.001"/>
+  <testcase name="allowanceNeverOverridesSecondRule" classname="com.unscroll.app.domain.DomainTest" time="0.0"/>
+  <testcase name="safetyOverridesEveryRestriction" classname="com.unscroll.app.domain.DomainTest" time="0.0"/>
+  <testcase name="appSwitchClosesPreviousSession" classname="com.unscroll.app.domain.DomainTest" time="0.001"/>
+  <testcase name="disabledRulesDoNotBlock" classname="com.unscroll.app.domain.DomainTest" time="0.0"/>
+  <testcase name="sharedBudgetSumsApps" classname="com.unscroll.app.domain.DomainTest" time="0.003"/>
+  <testcase name="pausedFocusDoesNotAdvance" classname="com.unscroll.app.domain.DomainTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
