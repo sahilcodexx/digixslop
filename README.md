@@ -2,7 +2,7 @@
 
 A native, local-first Android digital wellbeing app built with Kotlin, Jetpack Compose and Material 3. No account, server, ads, analytics SDK, Internet permission or recurring hosting costs.
 
-**Status: early functional preview, not the complete product specification.** The attached plan is preserved in [docs/PRODUCT_REQUIREMENTS.md](docs/PRODUCT_REQUIREMENTS.md). 29 November integration verified: debug APK generated and 18 domain tests passed. The previous lint run reported 0 errors (21 warnings); see the dated testing record. Emulator/device and visual checks remain pending. See [roadmap](docs/ROADMAP.md), [testing](docs/TESTING.md) and [limitations](docs/KNOWN_LIMITATIONS.md) before using or distributing.
+**Status: functional preview, not the complete product specification.** The attached plan is preserved in [docs/PRODUCT_REQUIREMENTS.md](docs/PRODUCT_REQUIREMENTS.md). The debug APK builds, all 29 unit tests pass and Android lint reports zero errors. The shared playful UI was checked on an Android 16 phone with enlarged/bold text enabled; see [testing](docs/TESTING.md) for exact scope. See [roadmap](docs/ROADMAP.md) and [limitations](docs/KNOWN_LIMITATIONS.md) before using or distributing.
 
 ## Implemented
 
@@ -13,7 +13,7 @@ A native, local-first Android digital wellbeing app built with Kotlin, Jetpack C
 - Per-app daily limits: select installed launcher apps, create/edit/toggle/remove rules, optional accessibility-based enforcement and local-midnight reset.
 - Separate pure Kotlin engine for daily/shared budgets, opening/session limits, schedules, delays, cooldowns and focus precedence. Only daily app-time rules are connected to the production UI/service in this preview.
 - Custom 5–120 minute focus sessions, monotonic timing, pause/resume, process-death persistence, explicit recovery after reboot and completed-session history.
-- System/light/dark themes, sage fallback, Android dynamic colors, true-black option and adjustable daily app-time goal.
+- Playful pastel design with bundled Manrope typography, flat grouped controls, floating black navigation pill, rounded usage bars and a numeric focus timer. Matching dark mode, optional wallpaper colors, true-black mode and an adjustable daily app-time goal.
 - Versioned JSON backup/restore, CSV usage export, delete history and full reset through Android Storage Access Framework.
 
 ## Build

@@ -1,14 +1,63 @@
-# Design system
+# Unscroll: soft shapes, clear numbers
 
-Calm, native Material 3. Sage primary; semantic color roles throughout. Official typography and components rather than web-style widgets. Neutral tonal surfaces, 24–32 dp containers and generous whitespace. System/light/dark choice, wallpaper colors on API 31+, optional true-black background. No fabricated statistics.
+The supplied playful reference is the design direction for every screen, not just the home cards. Keep the mascot, icy gray canvas, pink/lilac/blue/periwinkle palette, dark circular actions and generous rounded corners. Remove visual styles that belong to a different app: stopwatch rings, outlined segmented controls, dotted sliders, gradient area graphs, framed link buttons and full-width footer slabs.
 
-Official references reviewed:
-- https://developer.android.com/develop/ui/compose/designsystems/material3
-- https://developer.android.com/jetpack/androidx/releases/compose-kotlin
-- https://m3.material.io/
+## Rules
 
-Use Scaffold, top app bar, bottom navigation/rail, Material buttons, switches, chips, slider, dialogs, bottom sheets and progress indicators. Typography creates hierarchy: display numbers, headline screen introduction, title sections, body descriptions, label metadata. Charts have textual accessibility summaries and do not encode meaning only through color.
+- **Type:** bundled Manrope from Google Fonts, regular body text, medium titles, tabular display numbers. One scale defined in Theme.kt. Font scaling and system accessibility settings remain supported. No network font loading.
+- **Color:** blue for usage/goals, pink for focus, lilac for boundaries, white for reading/list surfaces; ink for action and text. Dark mode uses the corresponding deep tones. Wallpaper colors remain an explicit option.
+- **Surfaces:** one rounded surface per task. 32 dp card corners, 36 dp hero corners, circular icon controls and pill choices. Zero decorative elevation. No ornamental borders or shadows. Hover state-layer alpha is zero throughout the app; restrained tap feedback and visible keyboard focus remain. Settings row press feedback is clipped to the shared small shape. Group related settings inside one white surface, not one capsule per row.
+- **Controls:** dark primary buttons; quiet text actions; filled white/pastel choices with centered labels, a dark selected state and heavier selected type. No leading selection icon that shifts labels. Use the same minute stepper for the focus duration and daily goal. +/- controls align with the number itself; the unit occupies a separate full-width line. The daily goal shows compact whole hours and 2h/3h/4h quick choices. No sliders or outlined segmented controls.
+- **Navigation:** four circular tabs inside one compact black pill, floating over scrolling content. No full-width white/gray footer slab. The selected tab uses a white filled icon on ink; inactive tabs use outlined icons on lilac. No double selection rim. Home, Leaderboard, Lock and Timer share 24 dp icon boxes. The black pill remains ink in both themes. Bottom scroll clearance keeps final content reachable. Tablets retain a rail.
+- **Data:** rounded usage bars on white, a vertical time scale (peak / midpoint / zero), and a complete 00–24 hourly axis or centered weekdays. Empty future hours remain empty; zero stays zero. Sub-minute remaining allowance reads <1m, never 0m remaining. No interpolated/smoothed fictional readings, gradient fill, redundant goal progress line or unrelated chart decoration.
+- **Motion:** native Material components share `AppMotion`, tuned from the user's Aro code. Layout uses Aro's 340 ms `(0.22, 1, 0.36, 1)` settling curve; quick effects take 150 ms. Cards and navigation press to 97% over 150 ms and release over 300 ms with a small overshoot. Choice colors crossfade; duration values slide a quarter line in the direction of adjustment. Chart entry staggers across at most 120 ms, then live readings update without delay. Routes enter from 10 dp below, and disclosures expand with their chevron. Mascots settle once with the release curve, without idle loops. Compose animation scaling is retained, including a snap to final state when animations are disabled. Focus time is elapsed-time based, never animation based.
 
-Layout uses window insets and a navigation rail from 720 dp. Most screens scroll; lists are lazy. This is an initial adaptive layout, not yet a fully validated tablet or foldable experience. The accessibility overlay currently uses native Android Views for a service-safe exit screen and needs a visual design pass for theme parity.
+## Content and actions, by priority
 
-Visual validation is recorded in TESTING.md. No screen is considered visually complete solely because the APK compiles. App rows use cached PackageManager icons with initial fallbacks for uninstalled/inaccessible packages. Launcher branding uses a temporary vector with adaptive and monochrome variants; the brand itself still needs visual review.
+### Today
+1. Check-in and edit daily goal.
+2. Monitored apps and add limit.
+3. Focus / limits action cards.
+4. Actual screen time, daily chart, remaining allowance and app breakdown; permission or error state when needed.
+
+### Focus
+1. Session duration or remaining time, inside one pink panel.
+2. Duration stepper and quick choices before starting; pause/resume/end while active.
+3. Start action.
+4. Expandable About focus sessions explanation and completed history.
+
+Artwork and actions own separate Row/Column areas, so buttons never overlap an illustration. Optional estimates/timer/retention explanations sit in labeled expandable About panels. Required permission and data-loss disclosures remain explicit.
+
+No separate hero plus unrelated stopwatch panel. The number is the focal point; the mascot is secondary.
+
+### Insights
+1. Weekly average and seven actual daily readings in one white panel.
+2. Busiest hour, when supported by data.
+3. App breakdown and retention note.
+
+### Settings
+1. Appearance choices and two preference rows in one white group.
+2. Daily goal in a blue panel with the same stepper as Focus.
+3. Permissions, privacy and backup navigation in one white list.
+4. Quiet version label.
+
+### Limits, permissions, privacy and data
+1. State and next action.
+2. Existing rules, permissions or data actions in grouped white surfaces.
+3. Required disclosure and data-loss confirmations remain explicit.
+
+The reference's unsupported overnight blocks, streaks and cooldown features are not invented. Existing routes, daily limits, timer behavior, permissions, export/restore and destructive confirmations remain reachable.
+
+## Verification
+
+Theme tests cover text contrast in both palettes. Chart tests cover empty, zero, mixed and large values. Minute controls retain the existing 5–120 minute focus range in five-minute steps and 30–480 minute daily goal range in thirty-minute steps. Visual checks must include Focus, Insights, Settings, a scrolled dashboard and navigation over content. Compilation alone does not establish visual quality.
+
+## Sources and dependency
+
+- User-supplied reference and five annotated problem captures.
+- Local polish-ui rules: hierarchy, shared components, spacing, state, contrast and target size.
+- Read-only motion reference: `/home/sahilcodex/Documents/aro/public/styles.css` (duration/easing tokens, pop-in and full-screen layout transitions), `js/lyrics.js` (staggered line transitions), `js/horizontal-scroll.js` (interruptible motion and reduced-motion handling). Aro itself is unchanged.
+- https://developer.android.com/develop/ui/compose/text/fonts
+- https://github.com/google/fonts/tree/main/ofl/manrope (OFL license bundled in assets/licenses).
+
+Existing Material 3 Expressive preview 1.5.0-alpha10 remains compatible with SDK 36 / AGP 8. This pass does not change the build toolchain.
