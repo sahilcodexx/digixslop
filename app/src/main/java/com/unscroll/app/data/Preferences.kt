@@ -6,9 +6,9 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.unscroll.app.domain.FocusClock
 import kotlinx.coroutines.flow.map
 private val Context.preferences by preferencesDataStore("unscroll")
-data class Preferences(val onboarded: Boolean = false, val dynamic: Boolean = true, val theme: String = "system", val trueBlack: Boolean = false, val goalMinutes: Int = 180)
+data class Preferences(val onboarded: Boolean = false, val dynamic: Boolean = false, val theme: String = "light", val trueBlack: Boolean = false, val goalMinutes: Int = 180)
 class PreferenceStore(private val context: Context) {
-    val values = context.preferences.data.map { p -> Preferences(p[booleanPreferencesKey("onboarded")] ?: false, p[booleanPreferencesKey("dynamic")] ?: true, p[stringPreferencesKey("theme")] ?: "system", p[booleanPreferencesKey("black")] ?: false, p[intPreferencesKey("goal")] ?: 180) }
+    val values = context.preferences.data.map { p -> Preferences(p[booleanPreferencesKey("onboarded")] ?: false, p[booleanPreferencesKey("dynamic")] ?: false, p[stringPreferencesKey("theme")] ?: "light", p[booleanPreferencesKey("black")] ?: false, p[intPreferencesKey("goal")] ?: 180) }
     suspend fun update(value: Preferences) { context.preferences.edit { p ->
         p[booleanPreferencesKey("onboarded")] = value.onboarded; p[booleanPreferencesKey("dynamic")] = value.dynamic
         p[stringPreferencesKey("theme")] = value.theme; p[booleanPreferencesKey("black")] = value.trueBlack; p[intPreferencesKey("goal")] = value.goalMinutes
