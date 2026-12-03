@@ -2,17 +2,24 @@ package com.unscroll.app.service
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
-import android.graphics.Color
 import android.graphics.PixelFormat
-import android.graphics.Typeface
-import android.view.Gravity
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
-import android.widget.Button
-import android.widget.LinearLayout
-import android.widget.TextView
 import com.unscroll.app.UnscrollApplication
 import com.unscroll.app.domain.*
+import com.unscroll.app.data.Preferences
+import com.unscroll.app.ui.BlockedScreen
+import com.unscroll.app.ui.UnscrollTheme
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.collectLatest
 import java.time.ZonedDateTime
@@ -24,7 +31,8 @@ class BlockingService : AccessibilityService() {
     private var rules=emptyList<Rule>()
     private var activePackage: String?=null
     private var check: Job?=null
-    private var overlay: LinearLayout?=null
+    private var overlay: ComposeView?=null
+    private var overlayOwner: OverlayOwner?=null
     private val windows get()=getSystemService(WindowManager::class.java)
     private val safePackages by lazy {
         val home=packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),0)?.activityInfo?.packageName
@@ -78,26 +86,40 @@ class BlockingService : AccessibilityService() {
     }
     private fun showOverlay(pkg: String,reason: String) {
         if(overlay!=null) return
-        val density=resources.displayMetrics.density
-        fun dp(value: Int)=(value*density).toInt()
-        val layout=LinearLayout(this).apply {
-            orientation=LinearLayout.VERTICAL; gravity=Gravity.CENTER
-            setPadding(dp(28),dp(48),dp(28),dp(48)); setBackgroundColor(Color.rgb(247,249,242))
-        }
-        fun text(value: String,size: Float,bold: Boolean=false) = TextView(this).apply {
-            text=value; textSize=size; gravity=Gravity.CENTER; setTextColor(Color.rgb(35,51,37)); setPadding(0,dp(12),0,dp(12))
-            if(bold) setTypeface(typeface,Typeface.BOLD)
-        }
         val label=runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg,0)).toString() }.getOrDefault("This app")
-        layout.addView(text("A little breathing room.",30f,true))
-        layout.addView(text("$label\n$reason",18f))
-        layout.addView(text("Your allowance resets at midnight.\nYou can change your limit in Unscroll.",16f))
-        layout.addView(Button(this).apply { text=getString(com.unscroll.app.R.string.return_to_day); setOnClickListener { performGlobalAction(GLOBAL_ACTION_HOME); removeOverlay(); activePackage=null } })
-        layout.addView(Button(this).apply { text=getString(com.unscroll.app.R.string.manage_limits); setOnClickListener { removeOverlay(); activePackage=null; startActivity(Intent(this@BlockingService,com.unscroll.app.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } })
+        val owner=OverlayOwner()
+        val layout=ComposeView(this).apply {
+            setViewTreeLifecycleOwner(owner)
+            setViewTreeSavedStateRegistryOwner(owner)
+            setContent {
+                val preferences by app.preferences.values.collectAsState(Preferences())
+                UnscrollTheme(preferences) {
+                    BlockedScreen(label,reason,
+                        home={ performGlobalAction(GLOBAL_ACTION_HOME); removeOverlay(); activePackage=null },
+                        limits={ removeOverlay(); activePackage=null; startActivity(Intent(this@BlockingService,com.unscroll.app.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) })
+                }
+            }
+        }
         val params=WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT,WindowManager.LayoutParams.MATCH_PARENT,WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.TRANSLUCENT)
-        runCatching { windows.addView(layout,params); overlay=layout }
+        runCatching { windows.addView(layout,params); overlay=layout; overlayOwner=owner }
+            .onFailure { layout.disposeComposition(); owner.destroy() }
     }
-    private fun removeOverlay() { overlay?.let { runCatching { windows.removeView(it) } }; overlay=null }
+    private fun removeOverlay() {
+        overlay?.let { it.disposeComposition(); runCatching { windows.removeView(it) } }
+        overlayOwner?.destroy()
+        overlay=null; overlayOwner=null
+    }
+    internal class OverlayOwner : LifecycleOwner, SavedStateRegistryOwner {
+        override val lifecycle=LifecycleRegistry(this)
+        private val controller=SavedStateRegistryController.create(this)
+        override val savedStateRegistry get()=controller.savedStateRegistry
+        init {
+            controller.performAttach()
+            controller.performRestore(null)
+            lifecycle.currentState=Lifecycle.State.RESUMED
+        }
+        fun destroy() { lifecycle.currentState=Lifecycle.State.DESTROYED }
+    }
     override fun onInterrupt() { check?.cancel(); removeOverlay() }
     override fun onDestroy() { scope.cancel(); removeOverlay(); super.onDestroy() }
 }
