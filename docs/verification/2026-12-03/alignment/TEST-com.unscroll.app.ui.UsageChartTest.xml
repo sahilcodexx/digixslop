@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.unscroll.app.ui.UsageChartTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-03T10:27:51.592Z" hostname="codex" time="0.01">
+  <properties/>
+  <testcase name="almostReachedGoalNeverShowsZeroMinutesRemaining" classname="com.unscroll.app.ui.UsageChartTest" time="0.002"/>
+  <testcase name="negativeAndLargeValuesCannotMakeInvalidDrawingSizes" classname="com.unscroll.app.ui.UsageChartTest" time="0.005"/>
+  <testcase name="relativeHeightKeepsActualProportionsAndZeroIntervals" classname="com.unscroll.app.ui.UsageChartTest" time="0.001"/>
+  <testcase name="emptyAndZeroHistoryProduceNoFilledBars" classname="com.unscroll.app.ui.UsageChartTest" time="0.001"/>
+  <testcase name="axisLabelsCoverSecondsMinutesAndHours" classname="com.unscroll.app.ui.UsageChartTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

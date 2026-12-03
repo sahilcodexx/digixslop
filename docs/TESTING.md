@@ -40,3 +40,70 @@ The implemented Compose source has been reviewed for semantic Material colors, o
 ## Full-source integration — 29 November 2026
 
 The remaining local preview source was integrated onto `main` in five commits. `assembleDebug testDebugUnitTest` passed: 18 tests, zero failures or errors. Current build/test reports are in `verification/2026-11-29/`. The earlier lint report above is historical; lint, device and visual checks were not rerun for this source-only upload. No CI pipeline is included, as requested.
+
+## 3 December 2026 — Material 3 Expressive UI
+
+- Built debug app and instrumentation APK; all 18 existing domain tests passed.
+- Android lint: no errors. Warnings concern dependency/toolchain updates, obsolete resource qualifiers and KTX suggestions; see the generated report for the current count.
+- Installed the debug app with `adb install -r` on the connected Samsung Android 16 phone, retaining app data.
+- Visually inspected onboarding, Today without usage permission, Focus, Limits and Settings under the phone's dynamic dark palette and accessibility font preferences. Captures: [Focus and Limits](verification/2026-12-03/material-expressive.png).
+- Ran the dependency-free instrumentation runner `com.unscroll.app.test/com.unscroll.app.OverlaySmokeTest`: overlay composition creation/disposal, restored saved-state owner and resumed/destroyed lifecycle assertions passed. This is a composition/lifecycle smoke check, not an enforcement end-to-end test.
+- Did not grant usage/accessibility permissions, create limits, change budgets or run destructive data actions. Populated usage charts, live enforcement, tablet layout, maximum font scaling and light/fallback themes remain unverified on-device. Stopped interactive checks when the phone moved to another app.
+
+Reproduce the overlay smoke check after building/installing both APKs:
+
+```sh
+adb shell am instrument -w com.unscroll.app.test/com.unscroll.app.OverlaySmokeTest
+```
+
+## 3 December 2026 — supplied reference redesign
+
+- Recreated the supplied reference's gray canvas, pink/lilac/sky/periwinkle cards, circular arrows, illustrations and floating circular navigation. Preserved the existing working routes and features.
+- Debug APK builds and all 20 unit tests pass, including two new tests for default appearance and readable text contrast on the light/dark card palettes. Android lint: zero errors.
+- Checked Today, Focus, Limits and appearance settings on the connected Samsung phone. Applied Light and disabled Wallpaper colors in Unscroll so the reference palette is visible; system font preferences were retained. Usage access was already available; no permission was granted during this pass. No limit rule or focus session was created.
+- Reference captures are under `verification/2026-12-03/reference-*.png`. These are app screenshots, not HTML mockups or fabricated usage data.
+- Live enforcement, backup/restore, tablet layouts and maximum font scaling were not exercised during this visual pass. Previously saved wallpaper/dark choices remain supported; fresh/default preferences use the supplied light palette.
+
+## 3 December 2026 — cohesive controls and typography pass
+
+- Bundled Google Fonts Manrope (variable weights 400–700) with its OFL license; all 15 type roles now use it, including dialogs and controls. No runtime font download.
+- One documented design system now governs cards, controls, state, type and navigation. Removed the dock backplate/reserved footer, stopwatch ring, dotted sliders, outlined segment/link buttons and gradient graph. Explicit zero elevation applies to card/primary-button interaction states as well as resting state.
+- Debug build and all 23 unit tests passed. New chart tests cover empty/zero readings, actual relative proportions, negative input and large values. Theme contrast tests continue to pass for both palettes. Android lint: zero errors (23 dependency/toolchain/KTX/resource-qualifier warnings).
+- On the connected Android 16 phone: inspected Focus, paused timer, Settings, data actions, weekly charts and the scrolled daily chart. The phone has 115% font scaling and `fontWeightAdjustment=300`; both were preserved. Native selected/disabled states and font fitting were checked at those settings.
+- Exercised the focus stepper from 25 down to 5 minutes and asserted that decrease was disabled at the minimum. Selected 25 again, started a new session, paused, resumed and ended it. Ending this test session did not create completed history. Existing goals/rules were not changed. No backup, restore, delete or permission action was performed.
+- Floating tabs overlay scroll content; there is no full-width footer surface or pill-shaped backplate. Bottom scroll clearance keeps the final content reachable above them.
+- Evidence and test reports: `verification/2026-12-03/cohesive/`.
+- Live enforcement, destructive data operations, tablet/landscape layouts and maximum text scaling remain outside this visual pass. The existing Material Expressive preview dependency is unchanged.
+
+## 3 December 2026 — navigation, overlap, chart scales and motion
+
+- Debug APK builds, all 25 unit tests pass, lint reports zero errors (23 existing warnings). Added axis-unit and sub-minute remaining-goal label tests.
+- Kept the compact ink navigation pill; restored its selected accent rim. No full-width footer surface was added. Goal hero, action cards and page banners allocate independent space to text, art and actions instead of overlaying them.
+- Daily charts now show 00, 06, 12, 18 and 24 with a right-side time scale. Weekly labels remain centered beneath seven bars. Actual zero/future hours remain empty. A positive sub-minute goal remainder displays <1m, not 0m.
+- Optional timer, usage-estimate and retention notes are now named expandable About panels. The duplicate daily-goal card was removed; the goal remains visible and editable in the hero. Required permission and destructive-data disclosures remain visible.
+- Native Material motion specs now drive card/nav press compression, chart bar entry/update, duration-value changes, disclosure expansion/arrow rotation, navigation color and a one-shot mascot settling motion. No idle animation loops, synthetic readings or timer timing changes.
+- On-phone checks: inspected home, daily and weekly charts, compact black navigation and collapsed/expanded About focus sessions. Verified complete axis labels and a clear gap between mascot shoes and hero action. Kept the device's 115%/bold typography settings.
+- The phone's animator_duration_scale and transition_animation_scale are both 0.0. Final/reduced-motion states were verified at those settings. No global animation settings were changed; a request to enable 1x for motion preview is pending the user's choice. Temporal choreography is therefore not claimed as visually verified.
+- No rules, budgets, timers, data actions or permissions were changed in this pass. Tablet/landscape, maximum font scale and live enforcement were not exercised.
+- Captures and test reports: `verification/2026-12-03/motion/`.
+
+## 3 December 2026 — alignment and hover cleanup
+
+- Resumed after the Zeron restart by checking existing source, successful build log and installed UI; did not repeat completed edits/build/install.
+- Debug APK built successfully; all 26 unit tests passed and lint reported zero errors (23 existing warnings). Added compact goal-duration coverage for 30m, 3h, 3h 30m and 8h.
+- Replaced start-aligned chip internals with the shared centered radio-style pill. Selection uses stronger type and ink fill without a leading checkmark shifting the label. Focus and goal +/- buttons align against the numeric value; units occupy a separate line.
+- Goal card uses a compact large duration, aligned controls and 2h/3h/4h quick choices, retaining 30–480 minute adjustments. Navigation uses Home, Leaderboard, Lock and Timer icons with consistent 24 dp bounds; removed the double selected rim.
+- App-wide ripple configuration has zero hover alpha, restrained press alpha and retained keyboard-focus feedback. Preference-row press feedback is clipped to the shared small shape; physical card/button elevation remains zero.
+- On-phone geometry assertions: focus preset text horizontal centers were within 0.5 px of their controls; focus and goal value/control vertical centers were within 1 px. Goal quick-choice labels were also centered within 1 px. Captures retain the phone's 115% and bold-text accessibility preferences.
+- Injected a mouse MOVE and compared the settings-row crop before/after: no pixel change. The before/after screenshots are retained as a bounded check, not a claim about every pointer/device combination.
+- No goal, rule, timer, data or phone-setting changes were made while verifying this pass. Tablet/landscape and live enforcement were not repeated. Motion timing remains unverified with the phone's system animations disabled.
+- Evidence: `verification/2026-12-03/alignment/`.
+
+## 3 December 2026 — Aro motion reference
+
+- Inspected the user's local Aro app read-only: CSS motion tokens, pop-in and full-screen transitions, lyric-line staggering and interruptible horizontal scrolling. No Aro files were changed and no animation dependency was added.
+- Native Material components now share Aro's 340 ms settling curve. Shared card/tab presses contract over 150 ms and release with a restrained 300 ms overshoot. Choice colors animate, focus/goal values slide in the adjustment direction, chart entrances stagger over at most 120 ms, and subsequent chart updates have no stagger delay. Routes use a bounded 10 dp entry; mascots settle once. Layout, palette, type and zero-elevation/hover rules are preserved.
+- Debug APK built and installed successfully with app data retained. All 29 unit tests passed; lint reports zero errors and 23 existing warnings. New timing tests sample the actual Compose animation specs to check layout bounds/settling, bounded release overshoot and chart entry/live-update delays.
+- Inspected installed Settings and Limits at their final states, including centered goal controls, selected choices and the compact black navigation. The phone changed routes during inspection; further scripted Focus interaction checks were stopped. No goal, rule, session, data or permission changes were made.
+- The phone's animator and transition duration scales remain 0.0. Static/reduced-motion states were checked; animated choreography, rapid interaction and frame pacing have not been visually verified on hardware. No phone-wide settings were changed. Tablet/landscape and live enforcement were not repeated.
+- Evidence: `verification/2026-12-03/aro-motion/` (captures, timing-test XML, build log and lint report).

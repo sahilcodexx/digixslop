@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.unscroll.app.ui.ReferenceThemeTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-03T09:55:56.518Z" hostname="codex" time="0.121">
+  <properties/>
+  <testcase name="cardAndActionTextHaveReadableContrastInBothThemes" classname="com.unscroll.app.ui.ReferenceThemeTest" time="0.119"/>
+  <testcase name="referencePaletteIsTheDefault" classname="com.unscroll.app.ui.ReferenceThemeTest" time="0.002"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
