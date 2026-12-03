@@ -7,7 +7,6 @@ import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -32,7 +31,7 @@ private object IconCache {
 @Composable fun AppIcon(packageName: String,label: String) {
     val context=LocalContext.current.applicationContext
     val icon by produceState<Bitmap?>(null,packageName) { value=withContext(Dispatchers.IO) { IconCache.load(context,packageName) } }
-    Surface(shape=RoundedCornerShape(16.dp),color=MaterialTheme.colorScheme.secondaryContainer,modifier=Modifier.size(48.dp)) {
+    Surface(shape=MaterialTheme.shapes.medium,color=MaterialTheme.colorScheme.secondaryContainer,modifier=Modifier.size(48.dp)) {
         val bitmap=icon
         if(bitmap!=null) Image(bitmap.asImageBitmap(),null) else Box(contentAlignment=Alignment.Center) {Text(label.take(1).uppercase(),style=MaterialTheme.typography.titleLarge)}
     }
