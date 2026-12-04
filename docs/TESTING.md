@@ -107,3 +107,13 @@ adb shell am instrument -w com.unscroll.app.test/com.unscroll.app.OverlaySmokeTe
 - Inspected installed Settings and Limits at their final states, including centered goal controls, selected choices and the compact black navigation. The phone changed routes during inspection; further scripted Focus interaction checks were stopped. No goal, rule, session, data or permission changes were made.
 - The phone's animator and transition duration scales remain 0.0. Static/reduced-motion states were checked; animated choreography, rapid interaction and frame pacing have not been visually verified on hardware. No phone-wide settings were changed. Tablet/landscape and live enforcement were not repeated.
 - Evidence: `verification/2026-12-03/aro-motion/` (captures, timing-test XML, build log and lint report).
+
+
+## 5 December 2026 — navigation selection, refresh placement and header fade
+
+- Only the selected bottom tab receives a lilac circle; inactive outlined icons sit directly on the black dock. Existing roles, labels, touch targets and press feedback remain.
+- Usage refresh moved from the end of the Today app list to the Today/Insights top bar. Its existing refresh action is disabled while busy and shows a progress indicator. The inline error retry remains available.
+- The top bar draws a theme-colored scrim fading out over 24 dp of the scroll viewport. Shared screens and app search initially clear the fade; the blocking overlay retains its separate inset.
+- Built and installed the APK using the user's AGP 9.2.1 / Gradle 9.5.1 toolchain. All 29 unit tests passed. The initial lint attempt failed on Google Maven DNS resolution; offline lint could not find the new tool dependency. The online retry was cancelled after several minutes downloading lint dependencies; lint did not complete for this pass.
+- On the connected Android 16 phone, inspected the active-only dock, top-bar refresh and cards/chart bars fading under the header while scrolled. Invoked refresh from the header. No goal, limit, focus session, phone setting or data action was changed. Cleared the welcome screen to inspect the app; no permission was granted. Further tab checks were limited by concurrent route changes on the phone.
+- Tablet/landscape, maximum font scaling, dark-mode appearance and live blocking were not repeated.
