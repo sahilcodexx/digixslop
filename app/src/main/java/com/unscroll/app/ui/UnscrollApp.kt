@@ -106,14 +106,14 @@ private val destinations = listOf(Destination("Today", Icons.Outlined.Home, Icon
                                         val selected=route==d.route
                                         val source=remember(d.route) { MutableInteractionSource() }
                                         val scale=pressScale(source)
-                                        val face by animateColorAsState(if(selected) Color(0xFF201B23) else MaterialTheme.colorScheme.primaryContainer,
+                                        val face by animateColorAsState(if(selected) MaterialTheme.colorScheme.primaryContainer else Color(0xFF201B23),
                                             MaterialTheme.motionScheme.fastEffectsSpec(),label="Navigation selection")
                                         Surface(selected=selected,interactionSource=source,
                                             onClick={nav.navigate(d.route) { popUpTo("Today") { saveState=true }; launchSingleTop=true; restoreState=true }},
                                             modifier=Modifier.size(52.dp).graphicsLayer { scaleX=scale.value; scaleY=scale.value }
                                                 .semantics { role=Role.Tab; contentDescription=d.route },
                                             shape=CircleShape,tonalElevation=0.dp,shadowElevation=0.dp,
-                                            color=face,contentColor=if(selected) Color.White else MaterialTheme.colorScheme.onPrimaryContainer) {
+                                            color=face,contentColor=if(selected) MaterialTheme.colorScheme.onPrimaryContainer else Color(0xFFD6CEDD)) {
                                             Box(contentAlignment=Alignment.Center) { Icon(if(selected) d.selectedIcon else d.icon,null,Modifier.size(24.dp)) }
                                         }
                                     }
