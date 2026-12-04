@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.unscroll.app.domain.durationLabel
 
+internal val LocalContentTopPadding = staticCompositionLocalOf { 8.dp }
 internal val LocalContentBottomPadding = staticCompositionLocalOf { 24.dp }
 
 @Composable internal fun ContentPanel(

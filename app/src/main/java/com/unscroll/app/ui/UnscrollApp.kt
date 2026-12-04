@@ -28,6 +28,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -65,9 +68,18 @@ private val destinations = listOf(Destination("Today", Icons.Outlined.Home, Icon
         val error by model.error.collectAsStateWithLifecycle()
         BoxWithConstraints {
             val expanded = maxWidth >= 720.dp
+            val canvas=MaterialTheme.colorScheme.background
             Scaffold(topBar={
+                Box(Modifier.drawWithCache {
+                    val fade=24.dp.toPx()
+                    val height=size.height+fade
+                    val scrim=Brush.verticalGradient(
+                        0f to canvas, size.height/height to canvas, 1f to canvas.copy(alpha=0f),endY=height)
+                    // Extend into the scroll viewport so cards fade underneath the header.
+                    onDrawBehind { drawRect(scrim,size=Size(size.width,height)) }
+                }) {
                 CenterAlignedTopAppBar(
-                    colors=TopAppBarDefaults.topAppBarColors(containerColor=MaterialTheme.colorScheme.background),
+                    colors=TopAppBarDefaults.topAppBarColors(containerColor=Color.Transparent,scrolledContainerColor=Color.Transparent),
                     title={ Text(if(route=="Today") "Daily check-in" else route,style=MaterialTheme.typography.titleMedium) },
                     navigationIcon={
                         if(route !in destinations.map { it.route }) IconButton(onClick={nav.popBackStack()}) { Icon(Icons.AutoMirrored.Rounded.ArrowBack,"Back") }
@@ -75,10 +87,17 @@ private val destinations = listOf(Destination("Today", Icons.Outlined.Home, Icon
                             Box(contentAlignment=Alignment.Center) { Icon(Icons.Rounded.Spa,null,Modifier.size(22.dp)) }
                         }
                     },
-                    actions={ if(route in destinations.map { it.route }) FilledTonalIconButton(colors=IconButtonDefaults.filledTonalIconButtonColors(containerColor=MaterialTheme.colorScheme.surfaceContainer),onClick={nav.navigate("Settings")},modifier=Modifier.padding(end=12.dp)) { Icon(Icons.Rounded.Tune,"Settings") } }
+                    actions={
+                        if(route=="Today" || route=="Insights") IconButton(onClick=model::refresh,enabled=!busy,
+                            modifier=Modifier.semantics { contentDescription=if(busy) "Refreshing usage" else "Refresh usage" }) {
+                            if(busy) CircularProgressIndicator(Modifier.size(20.dp),strokeWidth=2.dp)
+                            else Icon(Icons.Rounded.Refresh,null)
+                        }
+                        if(route in destinations.map { it.route }) FilledTonalIconButton(colors=IconButtonDefaults.filledTonalIconButtonColors(containerColor=MaterialTheme.colorScheme.surfaceContainer),onClick={nav.navigate("Settings")},modifier=Modifier.padding(end=12.dp)) { Icon(Icons.Rounded.Tune,"Settings") } }
                 )
+                }
             }) { padding ->
-                CompositionLocalProvider(LocalContentBottomPadding provides if(!expanded && route in destinations.map { it.route }) 112.dp else 24.dp) {
+                CompositionLocalProvider(LocalContentTopPadding provides 24.dp,LocalContentBottomPadding provides if(!expanded && route in destinations.map { it.route }) 112.dp else 24.dp) {
                 Row(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
                     if(expanded) NavigationRail(containerColor=MaterialTheme.colorScheme.background) { destinations.forEach { d -> NavigationRailItem(selected=route==d.route,onClick={nav.navigate(d.route) { popUpTo("Today") { saveState=true }; launchSingleTop=true; restoreState=true }},icon={Icon(if(route==d.route) d.selectedIcon else d.icon,null)},label={Text(d.route)}) } }
                     Box(Modifier.weight(1f).fillMaxHeight()) {
@@ -143,7 +162,7 @@ private val destinations = listOf(Destination("Today", Icons.Outlined.Home, Icon
 @Composable internal fun ScreenColumn(content: @Composable ColumnScope.() -> Unit) {
     Box(Modifier.fillMaxSize(),contentAlignment=Alignment.TopCenter) {
         Column(Modifier.widthIn(max=680.dp).fillMaxSize().verticalScroll(rememberScrollState())
-            .padding(horizontal=16.dp).padding(top=8.dp,bottom=LocalContentBottomPadding.current),
+            .padding(horizontal=16.dp).padding(top=LocalContentTopPadding.current,bottom=LocalContentBottomPadding.current),
             verticalArrangement=Arrangement.spacedBy(16.dp),content=content)
     }
 }
@@ -197,7 +216,6 @@ private val destinations = listOf(Destination("Today", Icons.Outlined.Home, Icon
             SectionTitle("Most used apps","See all",allApps)
             if(data.apps.isEmpty()) EmptyState("No activity yet","App activity will appear here after your next refresh.")
             AppList(data.apps.take(4))
-            TextButton(onClick=refresh,modifier=Modifier.align(Alignment.End)) { Icon(Icons.Rounded.Refresh,null); Spacer(Modifier.width(8.dp)); Text("Refresh usage") }
             InfoDisclosure("About your usage","Usage time and opening counts are estimates. Missing Android events and multi-window use can affect totals.")
         }
     }
@@ -247,7 +265,7 @@ private val destinations = listOf(Destination("Today", Icons.Outlined.Home, Icon
 }
 @Composable private fun AppsScreen(apps: List<AppUsage>) {
     var query by rememberSaveable { mutableStateOf("") }
-    Column(Modifier.fillMaxSize().padding(horizontal=24.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal=24.dp).padding(top=LocalContentTopPadding.current)) {
         TextField(colors=flatTextFieldColors(),shape=MaterialTheme.shapes.large,value=query,onValueChange={query=it},label={Text("Search your usage")},leadingIcon={Icon(Icons.Rounded.Search,null)},modifier=Modifier.fillMaxWidth(),singleLine=true)
         val filtered=apps.filter { it.label.contains(query,true) }
         if(filtered.isEmpty()) EmptyState(if(query.isBlank()) "No usage yet" else "No matching apps",if(query.isBlank()) "App activity appears here after usage access is connected." else "Try another app name.")
