@@ -51,6 +51,14 @@ import java.time.format.DateTimeFormatter
 private data class Destination(val route: String, val icon: ImageVector, val selectedIcon: ImageVector)
 private val destinations = listOf(Destination("Today", Icons.Outlined.Home, Icons.Rounded.Home), Destination("Insights", Icons.Outlined.Leaderboard, Icons.Rounded.Leaderboard), Destination("Limits", Icons.Outlined.Lock, Icons.Rounded.Lock), Destination("Focus", Icons.Outlined.Timer, Icons.Rounded.Timer))
 
+internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
+    val source=destinations.indexOfFirst { it.route==from }
+    val target=destinations.indexOfFirst { it.route==to }
+    return if(source>=0 && target>=0 && source!=target) {
+        if(target>source) 1 else -1
+    } else if(pop) -1 else 1
+}
+
 @Composable fun UnscrollApp(model: UnscrollViewModel) {
     val preferences by model.preferences.collectAsStateWithLifecycle()
     val p = preferences
@@ -62,7 +70,7 @@ private val destinations = listOf(Destination("Today", Icons.Outlined.Home, Icon
         val route = entry?.destination?.route ?: "Today"
         val screenMotion = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntOffset>()
         val screenFade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-        val screenOffset = with(LocalDensity.current) { 10.dp.roundToPx() }
+        val screenOffset = with(LocalDensity.current) { 28.dp.roundToPx() }
         val today by model.today.collectAsStateWithLifecycle()
         val busy by model.busy.collectAsStateWithLifecycle()
         val error by model.error.collectAsStateWithLifecycle()
@@ -78,48 +86,66 @@ private val destinations = listOf(Destination("Today", Icons.Outlined.Home, Icon
                     // Extend into the scroll viewport so cards fade underneath the header.
                     onDrawBehind { drawRect(scrim,size=Size(size.width,height)) }
                 }) {
+                AnimatedContent(targetState=route,transitionSpec={
+                    fadeIn(screenFade).togetherWith(fadeOut(screenFade))
+                },label="Page header") { chromeRoute ->
                 CenterAlignedTopAppBar(
                     colors=TopAppBarDefaults.topAppBarColors(containerColor=Color.Transparent,scrolledContainerColor=Color.Transparent),
-                    title={ Text(if(route=="Today") "Daily check-in" else route,style=MaterialTheme.typography.titleMedium) },
+                    title={ Text(if(chromeRoute=="Today") "Daily check-in" else chromeRoute,style=MaterialTheme.typography.titleMedium) },
                     navigationIcon={
-                        if(route !in destinations.map { it.route }) IconButton(onClick={nav.popBackStack()}) { Icon(Icons.AutoMirrored.Rounded.ArrowBack,"Back") }
+                        if(chromeRoute !in destinations.map { it.route }) IconButton(onClick={nav.popBackStack()}) { Icon(Icons.AutoMirrored.Rounded.ArrowBack,"Back") }
                         else Surface(shape=CircleShape,color=MaterialTheme.colorScheme.primaryContainer,modifier=Modifier.padding(start=16.dp).size(40.dp)) {
                             Box(contentAlignment=Alignment.Center) { Icon(Icons.Rounded.Spa,null,Modifier.size(22.dp)) }
                         }
                     },
                     actions={
-                        if(route=="Today" || route=="Insights") IconButton(onClick=model::refresh,enabled=!busy,
+                        if(chromeRoute=="Today" || chromeRoute=="Insights") IconButton(onClick=model::refresh,enabled=!busy,
                             modifier=Modifier.semantics { contentDescription=if(busy) "Refreshing usage" else "Refresh usage" }) {
                             if(busy) CircularProgressIndicator(Modifier.size(20.dp),strokeWidth=2.dp)
                             else Icon(Icons.Rounded.Refresh,null)
                         }
-                        if(route in destinations.map { it.route }) FilledTonalIconButton(colors=IconButtonDefaults.filledTonalIconButtonColors(containerColor=MaterialTheme.colorScheme.surfaceContainer),onClick={nav.navigate("Settings")},modifier=Modifier.padding(end=12.dp)) { Icon(Icons.Rounded.Tune,"Settings") } }
+                        if(chromeRoute in destinations.map { it.route }) FilledTonalIconButton(colors=IconButtonDefaults.filledTonalIconButtonColors(containerColor=MaterialTheme.colorScheme.surfaceContainer),onClick={nav.navigate("Settings")},modifier=Modifier.padding(end=12.dp)) { Icon(Icons.Rounded.Tune,"Settings") } }
                 )
                 }
+                }
             }) { padding ->
-                CompositionLocalProvider(LocalContentTopPadding provides 24.dp,LocalContentBottomPadding provides if(!expanded && route in destinations.map { it.route }) 112.dp else 24.dp) {
+                CompositionLocalProvider(LocalContentTopPadding provides 24.dp,LocalContentBottomPadding provides 24.dp) {
                 Row(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
                     if(expanded) NavigationRail(containerColor=MaterialTheme.colorScheme.background) { destinations.forEach { d -> NavigationRailItem(selected=route==d.route,onClick={nav.navigate(d.route) { popUpTo("Today") { saveState=true }; launchSingleTop=true; restoreState=true }},icon={Icon(if(route==d.route) d.selectedIcon else d.icon,null)},label={Text(d.route)}) } }
                     Box(Modifier.weight(1f).fillMaxHeight()) {
                         NavHost(nav,"Today",
-                            enterTransition={ fadeIn(screenFade) + slideInVertically(screenMotion) { screenOffset } },
-                            exitTransition={ fadeOut(screenFade) },
-                            popEnterTransition={ fadeIn(screenFade) },
-                            popExitTransition={ fadeOut(screenFade) + slideOutVertically(screenMotion) { screenOffset } }
+                            enterTransition={
+                                val direction=pageDirection(initialState.destination.route,targetState.destination.route)
+                                fadeIn(screenFade)+slideInHorizontally(screenMotion) { direction*screenOffset }
+                            },
+                            exitTransition={
+                                val direction=pageDirection(initialState.destination.route,targetState.destination.route)
+                                fadeOut(screenFade)+slideOutHorizontally(screenMotion) { -direction*screenOffset/2 }
+                            },
+                            popEnterTransition={
+                                val direction=pageDirection(initialState.destination.route,targetState.destination.route,pop=true)
+                                fadeIn(screenFade)+slideInHorizontally(screenMotion) { direction*screenOffset }
+                            },
+                            popExitTransition={
+                                val direction=pageDirection(initialState.destination.route,targetState.destination.route,pop=true)
+                                fadeOut(screenFade)+slideOutHorizontally(screenMotion) { -direction*screenOffset/2 }
+                            }
                         ) {
-                            composable("Today") { TodayScreen(today,p,error,model::refresh,{nav.navigate("Focus")},{nav.navigate("All apps")},{nav.navigate("Limits")},{nav.navigate("Settings")},{nav.navigate("Insights")}) }
-                            composable("Insights") { val week by model.week.collectAsStateWithLifecycle(); InsightsScreen(week,today.available) }
-                            composable("Limits") { LimitsScreen(model) }
-                            composable("Focus") { FocusScreen(model) }
+                            composable("Today") { CompositionLocalProvider(LocalContentBottomPadding provides if(expanded) 24.dp else 112.dp) { TodayScreen(today,p,error,model::refresh,{nav.navigate("Focus")},{nav.navigate("All apps")},{nav.navigate("Limits")},{nav.navigate("Settings")},{nav.navigate("Insights")}) } }
+                            composable("Insights") { CompositionLocalProvider(LocalContentBottomPadding provides if(expanded) 24.dp else 112.dp) { val week by model.week.collectAsStateWithLifecycle(); InsightsScreen(week,today.available) } }
+                            composable("Limits") { CompositionLocalProvider(LocalContentBottomPadding provides if(expanded) 24.dp else 112.dp) { LimitsScreen(model) } }
+                            composable("Focus") { CompositionLocalProvider(LocalContentBottomPadding provides if(expanded) 24.dp else 112.dp) { FocusScreen(model) } }
                             composable("All apps") { AppsScreen(today.apps) }
                             composable("Settings") { SettingsScreen(p,model::update,today.available,{nav.navigate("Permission health")},{nav.navigate("Privacy")},{nav.navigate("Data management")}) }
                             composable("Permission health") { PermissionScreen(today.available) }
                             composable("Privacy") { PrivacyScreen() }
                             composable("Data management") { DataScreen() }
                         }
-                        if(!expanded && route in destinations.map { it.route }) {
-                            Surface(modifier=Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom=12.dp),
-                                shape=CircleShape,color=Color(0xFF201B23),tonalElevation=0.dp,shadowElevation=0.dp) {
+                        androidx.compose.animation.AnimatedVisibility(visible=!expanded && route in destinations.map { it.route },
+                            modifier=Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom=12.dp),
+                            enter=fadeIn(screenFade)+slideInVertically(screenMotion) { it/3 },
+                            exit=fadeOut(screenFade)+slideOutVertically(screenMotion) { it/3 }) {
+                            Surface(shape=CircleShape,color=Color(0xFF201B23),tonalElevation=0.dp,shadowElevation=0.dp) {
                                 Row(Modifier.selectableGroup().padding(6.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                                     destinations.forEach { d ->
                                         val selected=route==d.route
