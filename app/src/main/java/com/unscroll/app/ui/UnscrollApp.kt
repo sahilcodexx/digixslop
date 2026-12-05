@@ -79,10 +79,15 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
             val canvas=MaterialTheme.colorScheme.background
             Scaffold(topBar={
                 Box(Modifier.drawWithCache {
-                    val fade=24.dp.toPx()
+                    val fade=32.dp.toPx()
                     val height=size.height+fade
                     val scrim=Brush.verticalGradient(
-                        0f to canvas, size.height/height to canvas, 1f to canvas.copy(alpha=0f),endY=height)
+                        0f to canvas,
+                        size.height/height to canvas,
+                        (size.height+fade*.25f)/height to canvas.copy(alpha=.85f),
+                        (size.height+fade*.5f)/height to canvas.copy(alpha=.5f),
+                        (size.height+fade*.75f)/height to canvas.copy(alpha=.15f),
+                        1f to canvas.copy(alpha=0f),endY=height)
                     // Extend into the scroll viewport so cards fade underneath the header.
                     onDrawBehind { drawRect(scrim,size=Size(size.width,height)) }
                 }) {
@@ -109,7 +114,7 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
                 }
                 }
             }) { padding ->
-                CompositionLocalProvider(LocalContentTopPadding provides 24.dp,LocalContentBottomPadding provides 24.dp) {
+                CompositionLocalProvider(LocalContentTopPadding provides 32.dp,LocalContentBottomPadding provides 24.dp) {
                 Row(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
                     if(expanded) NavigationRail(containerColor=MaterialTheme.colorScheme.background) { destinations.forEach { d -> NavigationRailItem(selected=route==d.route,onClick={nav.navigate(d.route) { popUpTo("Today") { saveState=true }; launchSingleTop=true; restoreState=true }},icon={Icon(if(route==d.route) d.selectedIcon else d.icon,null)},label={Text(d.route)}) } }
                     Box(Modifier.weight(1f).fillMaxHeight()) {
