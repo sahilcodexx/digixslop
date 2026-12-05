@@ -117,3 +117,14 @@ adb shell am instrument -w com.unscroll.app.test/com.unscroll.app.OverlaySmokeTe
 - Built and installed the APK using the user's AGP 9.2.1 / Gradle 9.5.1 toolchain. All 29 unit tests passed. The initial lint attempt failed on Google Maven DNS resolution; offline lint could not find the new tool dependency. The online retry was cancelled after several minutes downloading lint dependencies; lint did not complete for this pass.
 - On the connected Android 16 phone, inspected the active-only dock, top-bar refresh and cards/chart bars fading under the header while scrolled. Invoked refresh from the header. No goal, limit, focus session, phone setting or data action was changed. Cleared the welcome screen to inspect the app; no permission was granted. Further tab checks were limited by concurrent route changes on the phone.
 - Tablet/landscape, maximum font scaling, dark-mode appearance and live blocking were not repeated.
+
+
+## 5 December 2026 — picker spacing, refresh stability and coordinated page motion
+
+- Added 8 dp gaps between installed-app picker rows and gave each row a flat white surface. Search and app selection behavior are unchanged.
+- Removed the duplicate dashboard progress line and its layout shift. Refresh feedback remains in the labeled, disabled-while-busy top-bar action; inline error retry remains available. Updated both Today previews for the simplified signature.
+- Navigation now crossfades with short directional horizontal slides for entering and exiting pages, with reversed direction on back and direction matching tab order. Header content and dock visibility animate alongside the page. Each root destination retains its own bottom inset so an outgoing scrolled page does not reflow when Settings opens.
+- Extended the header fade to 32 dp with eased opacity stops and matching initial clearance.
+- Debug APK builds successfully and is installed. All 32 unit tests pass, including three new direction tests for tab order, detail push/back and initial/unknown routes. The offline lint attempt was blocked by missing Kotlin compiler/reflect/stdlib and Play SDK proto tool artifacts, so lint is not claimed to pass.
+- Inspected the installed app's final root-page layout. Further scripted picker/navigation checks were curtailed by concurrent phone navigation. No rule, goal, focus session, permission or data operation was performed.
+- The device still has animator/transition scales at 0.0; the request to enable normal 1x motion has not been answered. Animated playback, frame pacing, dark/tablet/landscape layouts and picker row geometry were not verified on hardware in this pass. System animation settings were preserved.
