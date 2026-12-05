@@ -107,7 +107,7 @@ private val destinations = listOf(Destination("Today", Icons.Outlined.Home, Icon
                             popEnterTransition={ fadeIn(screenFade) },
                             popExitTransition={ fadeOut(screenFade) + slideOutVertically(screenMotion) { screenOffset } }
                         ) {
-                            composable("Today") { TodayScreen(today,p,busy,error,model::refresh,{nav.navigate("Focus")},{nav.navigate("All apps")},{nav.navigate("Limits")},{nav.navigate("Settings")},{nav.navigate("Insights")}) }
+                            composable("Today") { TodayScreen(today,p,error,model::refresh,{nav.navigate("Focus")},{nav.navigate("All apps")},{nav.navigate("Limits")},{nav.navigate("Settings")},{nav.navigate("Insights")}) }
                             composable("Insights") { val week by model.week.collectAsStateWithLifecycle(); InsightsScreen(week,today.available) }
                             composable("Limits") { LimitsScreen(model) }
                             composable("Focus") { FocusScreen(model) }
@@ -177,10 +177,9 @@ private val destinations = listOf(Destination("Today", Icons.Outlined.Home, Icon
         Text("Focus sessions work without this permission.",style=MaterialTheme.typography.bodySmall)
     } }
 }
-@Composable internal fun TodayScreen(data: UsageSnapshot,p: Preferences,busy: Boolean,error: String?,refresh: () -> Unit,focus: () -> Unit,allApps: () -> Unit,limits: () -> Unit,settings: () -> Unit,insights: () -> Unit) {
+@Composable internal fun TodayScreen(data: UsageSnapshot,p: Preferences,error: String?,refresh: () -> Unit,focus: () -> Unit,allApps: () -> Unit,limits: () -> Unit,settings: () -> Unit,insights: () -> Unit) {
     ScreenColumn {
         GoalHero(goalDurationLabel(p.goalMinutes),settings)
-        if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if(error!=null) { Text(error,color=MaterialTheme.colorScheme.error); TextButton(onClick=refresh){Text("Try again")} }
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             Text("App monitoring",style=MaterialTheme.typography.titleMedium,modifier=Modifier.weight(1f))
@@ -311,7 +310,14 @@ private val destinations = listOf(Destination("Today", Icons.Outlined.Home, Icon
     ModalBottomSheet(onDismissRequest=onDismiss) { Column(Modifier.fillMaxWidth().imePadding().padding(horizontal=24.dp)) {
         Text("Choose an app",style=MaterialTheme.typography.headlineSmall)
         TextField(colors=flatTextFieldColors(),value=query,onValueChange={query=it},shape=MaterialTheme.shapes.large,leadingIcon={Icon(Icons.Rounded.Search,null)},label={Text("Search installed apps")},modifier=Modifier.fillMaxWidth().padding(vertical=16.dp),singleLine=true)
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max=480.dp)) { items(apps.filter { it.label.contains(query,true) },key={it.packageName}) { app -> Surface(onClick={onSelect(app)},shape=MaterialTheme.shapes.medium) { ListItem(headlineContent={Text(app.label)},leadingContent={AppIcon(app.packageName,app.label)},trailingContent={Icon(Icons.Rounded.Add,null)}) } } }
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max=480.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            items(apps.filter { it.label.contains(query,true) },key={it.packageName}) { app ->
+                Surface(onClick={onSelect(app)},shape=MaterialTheme.shapes.medium,color=MaterialTheme.colorScheme.surfaceContainer) {
+                    ListItem(headlineContent={Text(app.label)},leadingContent={AppIcon(app.packageName,app.label)},
+                        trailingContent={Icon(Icons.Rounded.Add,null)},colors=ListItemDefaults.colors(containerColor=Color.Transparent))
+                }
+            }
+        }
         Spacer(Modifier.height(24.dp))
     } }
 }
@@ -442,12 +448,12 @@ private val destinations = listOf(Destination("Today", Icons.Outlined.Home, Icon
 @androidx.compose.ui.tooling.preview.Preview(name="Today · Material",showBackground=true,widthDp=412,heightDp=915)
 @Composable private fun TodayPreview() {
     UnscrollTheme(Preferences(dynamic=false)) {
-        Surface { TodayScreen(UsageSnapshot(listOf(AppUsage("preview.social","Social",72*60_000L,18),AppUsage("preview.video","Video",54*60_000L,7)),List(24) { hour -> if(hour in 8..18) (hour%4)*15*60_000L else 0L },48,true),Preferences(),false,null,{},{},{},{},{},{}) }
+        Surface { TodayScreen(UsageSnapshot(listOf(AppUsage("preview.social","Social",72*60_000L,18),AppUsage("preview.video","Video",54*60_000L,7)),List(24) { hour -> if(hour in 8..18) (hour%4)*15*60_000L else 0L },48,true),Preferences(),null,{},{},{},{},{},{}) }
     }
 }
 @androidx.compose.ui.tooling.preview.Preview(name="Today · true black",showBackground=true,widthDp=412,heightDp=915)
 @Composable private fun DarkTodayPreview() {
     UnscrollTheme(Preferences(dynamic=false,theme="dark",trueBlack=true)) {
-        Surface { TodayScreen(UsageSnapshot(available=true),Preferences(),false,null,{},{},{},{},{},{}) }
+        Surface { TodayScreen(UsageSnapshot(available=true),Preferences(),null,{},{},{},{},{},{}) }
     }
 }
