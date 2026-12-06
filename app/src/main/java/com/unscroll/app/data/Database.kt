@@ -27,7 +27,8 @@ interface UnscrollDao {
     @Query("DELETE FROM daily_usage") suspend fun clearUsage()
     @Query("DELETE FROM blocking_rules") suspend fun clearLimits()
     @Query("DELETE FROM focus_sessions") suspend fun clearFocus()
-    @Insert suspend fun saveFocus(session: FocusEntity)
+    @Query("SELECT COALESCE(MAX(id), 0) FROM focus_sessions") suspend fun latestFocusId(): Long
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun saveFocus(session: FocusEntity)
 }
 @Database(entities = [DailyUsageEntity::class, LimitEntity::class, FocusEntity::class], version = 1, exportSchema = true)
 abstract class UnscrollDatabase : RoomDatabase() { abstract fun dao(): UnscrollDao }

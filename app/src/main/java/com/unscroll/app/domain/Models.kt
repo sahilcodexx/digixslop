@@ -73,7 +73,7 @@ object RuleEngine {
 }
 
 /** Elapsed realtime is authoritative on the same boot. A reboot pauses for explicit recovery. */
-data class FocusClock(val remainingMs: Long, val anchorElapsedMs: Long, val bootId: Int, val running: Boolean, val totalMs: Long = remainingMs) {
+data class FocusClock(val remainingMs: Long, val anchorElapsedMs: Long, val bootId: Int, val running: Boolean, val totalMs: Long = remainingMs, val sessionId: Long = 0) {
     fun remaining(nowElapsed: Long, currentBoot: Int): Long =
         if (running && bootId == currentBoot) (remainingMs - (nowElapsed - anchorElapsedMs).coerceAtLeast(0)).coerceAtLeast(0) else remainingMs
 }
