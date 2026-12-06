@@ -2,7 +2,7 @@
 
 A native, local-first Android digital wellbeing app built with Kotlin, Jetpack Compose and Material 3. No account, server, ads, analytics SDK, Internet permission or recurring hosting costs.
 
-**Status: functional preview, not the complete product specification.** The attached plan is preserved in [docs/PRODUCT_REQUIREMENTS.md](docs/PRODUCT_REQUIREMENTS.md). The debug APK builds, all 32 unit tests pass. The current lint check is blocked by uncached tool dependencies; see the testing record for details. The shared playful UI was checked on an Android 16 phone with enlarged/bold text enabled; see [testing](docs/TESTING.md) for exact scope. See [roadmap](docs/ROADMAP.md) and [limitations](docs/KNOWN_LIMITATIONS.md) before using or distributing.
+**Status: functional preview, not the complete product specification.** The attached plan is preserved in [docs/PRODUCT_REQUIREMENTS.md](docs/PRODUCT_REQUIREMENTS.md). The debug APK builds, all 39 unit tests pass. Native feature checks cover isolated data stores, timer controls and widget rendering; see the testing record for exact scope. The shared playful UI was checked on an Android 16 phone with enlarged/bold text enabled; see [testing](docs/TESTING.md) for exact scope. See [roadmap](docs/ROADMAP.md) and [limitations](docs/KNOWN_LIMITATIONS.md) before using or distributing.
 
 ## Implemented
 
@@ -12,9 +12,10 @@ A native, local-first Android digital wellbeing app built with Kotlin, Jetpack C
 - Room persistence with replace-per-day imports to prevent repeat imports from accumulating totals.
 - Per-app daily limits: select installed launcher apps, create/edit/toggle/remove rules, optional accessibility-based enforcement and local-midnight reset.
 - Separate pure Kotlin engine for daily/shared budgets, opening/session limits, schedules, delays, cooldowns and focus precedence. Only daily app-time rules are connected to the production UI/service in this preview.
-- Custom 5–120 minute focus sessions, monotonic timing, pause/resume, process-death persistence, explicit recovery after reboot and completed-session history.
+- Custom 5–120 minute focus sessions, serialized pause/resume/end, persisted monotonic timing, background completion reconciliation, explicit pause after reboot and idempotent completed-session history.
 - Playful pastel design with bundled Manrope typography, flat grouped controls, floating black navigation pill, rounded usage bars and a numeric focus timer. Matching dark mode, optional wallpaper colors, true-black mode and an adjustable daily app-time goal.
-- Versioned JSON backup/restore, CSV usage export, delete history and full reset through Android Storage Access Framework.
+- Versioned JSON backup/restore with validation before replacement, CSV usage export, delete history and full reset through Android Storage Access Framework.
+- Native Daily usage and Focus time home-screen widgets, matching app colors and bundled typography. Add them from Settings → Home-screen widgets or the launcher widget picker. Usage refresh/Insights and focus start/pause/resume/end actions use real app state.
 
 ## Build
 
@@ -45,3 +46,14 @@ Usage access enables analytics and daily budgets. Blocking is separately optiona
 - [Known limitations](docs/KNOWN_LIMITATIONS.md)
 
 Dependencies retain their upstream licenses. Original product specification and original application source live in this repository; the owner has not yet chosen a distribution license.
+
+
+## Responsiveness builds
+
+Use the `performance` variant for smoothness checks. It is non-debuggable, optimized and resource-shrunk, with the local debug signing key so it can replace the development APK without clearing data. It is a local preview, not a production-signed release.
+
+```sh
+./gradlew assemblePerformance
+```
+
+The APK is `app/build/outputs/apk/performance/app-performance.apk`. Debug builds keep tooling overhead. Android animation scaling, including disabled animations, is respected.
