@@ -14,7 +14,12 @@ import java.time.LocalDate
 /** Versioned, local SAF backups. Validate the complete document before touching live data. */
 class DataManager(private val context: Context,private val database: UnscrollDatabase,
     private val preferences: PreferenceStore,private val focus: FocusController,private val changed: suspend () -> Unit = {}) {
-    constructor(app: UnscrollApplication): this(app,app.database,app.preferences,app.focus)
+    constructor(app: UnscrollApplication): this(app,app.database,app.preferences,app.focus,{
+        com.unscroll.app.widget.UnscrollWidgets.invalidateUsage(app)
+        try { com.unscroll.app.widget.UnscrollWidgets.updateAll(app,refreshUsage=false) }
+        catch(cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+        catch(error: Exception) { android.util.Log.w("Unscroll","Widget update after data change failed",error) }
+    })
     private val dao get()=database.dao()
     suspend fun export(uri: Uri,csv: Boolean) = withContext(Dispatchers.IO) {
         val text=if(csv) {

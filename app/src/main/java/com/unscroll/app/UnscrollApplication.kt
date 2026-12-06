@@ -5,6 +5,8 @@ import androidx.room.Room
 import com.unscroll.app.data.*
 import android.os.SystemClock
 import android.provider.Settings
+import com.unscroll.app.service.FocusAlarmReceiver
+import com.unscroll.app.widget.UnscrollWidgets
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
@@ -19,4 +21,27 @@ class UnscrollApplication : Application() {
     val boot: Int get()=Settings.Global.getInt(contentResolver,Settings.Global.BOOT_COUNT,0)
     val focus by lazy { FocusController(preferences,database.dao(),SystemClock::elapsedRealtime,{boot},System::currentTimeMillis) }
 
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        scope.launch { UnscrollWidgets.updateAll(this@UnscrollApplication,refreshUsage=false) }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        scope.launch {
+            preferences.focus.collectLatest {
+                focus.reconcile()
+                val current=preferences.focus.first()
+                FocusAlarmReceiver.schedule(this@UnscrollApplication,current,boot)
+                UnscrollWidgets.updateFocus(this@UnscrollApplication)
+                if(current.running) {
+                    delay(current.remaining(SystemClock.elapsedRealtime(),boot))
+                    focus.reconcile()
+                }
+            }
+        }
+        scope.launch {
+            preferences.values.collectLatest { UnscrollWidgets.updateAll(this@UnscrollApplication,refreshUsage=false) }
+        }
+    }
 }

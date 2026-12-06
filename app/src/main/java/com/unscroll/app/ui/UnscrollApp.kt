@@ -66,6 +66,16 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
         if (p == null) { Box(Modifier.fillMaxSize(), contentAlignment=Alignment.Center) { LoadingIndicator() }; return@UnscrollTheme }
         if (!p.onboarded) { Welcome { model.update(p.copy(onboarded=true)) }; return@UnscrollTheme }
         val nav = rememberNavController()
+        val requestedPage by model.requestedPage.collectAsStateWithLifecycle()
+        LaunchedEffect(requestedPage) {
+            requestedPage?.let { page ->
+                nav.navigate(page) {
+                    if(page in destinations.map { it.route }) popUpTo("Today") { saveState=true }
+                    launchSingleTop=true; restoreState=true
+                }
+                model.consumePage()
+            }
+        }
         val entry by nav.currentBackStackEntryAsState()
         val route = entry?.destination?.route ?: "Today"
         var lastRoot by rememberSaveable { mutableStateOf("Today") }
@@ -143,8 +153,9 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
                             composable("Limits") { CompositionLocalProvider(LocalContentBottomPadding provides if(expanded) 24.dp else 112.dp) { LimitsScreen(model) } }
                             composable("Focus") { CompositionLocalProvider(LocalContentBottomPadding provides if(expanded) 24.dp else 112.dp) { FocusScreen(model) } }
                             composable("All apps") { AppsScreen(today.apps) }
-                            composable("Settings") { SettingsScreen(p,model::update,today.available,{nav.navigate("Permission health")},{nav.navigate("Privacy")},{nav.navigate("Data management")}) }
+                            composable("Settings") { SettingsScreen(p,model::update,today.available,{nav.navigate("Widgets")},{nav.navigate("Permission health")},{nav.navigate("Privacy")},{nav.navigate("Data management")}) }
                             composable("Permission health") { PermissionScreen(today.available) }
+                            composable("Widgets") { com.unscroll.app.widget.WidgetScreen() }
                             composable("Privacy") { PrivacyScreen() }
                             composable("Data management") { DataScreen() }
                         }
@@ -420,7 +431,7 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
         } }
     }
 }
-@Composable private fun SettingsScreen(p: Preferences,update: (Preferences)->Unit,usage: Boolean,health: () -> Unit,privacy: () -> Unit,data: () -> Unit) {
+@Composable private fun SettingsScreen(p: Preferences,update: (Preferences)->Unit,usage: Boolean,widgets: () -> Unit,health: () -> Unit,privacy: () -> Unit,data: () -> Unit) {
     ScreenColumn {
         ContentPanel {
             Text("Make it yours",style=MaterialTheme.typography.titleLarge)
@@ -443,6 +454,7 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
             }
         }
         ContentPanel {
+            SettingsLink("Home-screen widgets",Icons.Rounded.Widgets,widgets,"Usage and focus at a glance")
             SettingsLink("Permissions",Icons.Rounded.VerifiedUser,health,if(usage) "Usage access connected" else "Usage access not connected")
             SettingsLink("Privacy",Icons.Rounded.Lock,privacy,"How your data stays on this phone")
             SettingsLink("Backups & data",Icons.Rounded.Storage,data,"Export, restore or start fresh")

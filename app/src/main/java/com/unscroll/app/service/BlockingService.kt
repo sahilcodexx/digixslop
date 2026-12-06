@@ -81,7 +81,8 @@ class BlockingService : AccessibilityService() {
                     delay(minOf(wait,midnight).coerceAtLeast(1000))
                     if(activePackage==pkg) evaluate(pkg)
                 }
-            } catch (_: Exception) { removeOverlay() }
+            } catch(cancel: CancellationException) { throw cancel }
+            catch (_: Exception) { removeOverlay() }
         }
     }
     private fun showOverlay(pkg: String,reason: String) {
@@ -96,7 +97,7 @@ class BlockingService : AccessibilityService() {
                 UnscrollTheme(preferences) {
                     BlockedScreen(label,reason,
                         home={ performGlobalAction(GLOBAL_ACTION_HOME); removeOverlay(); activePackage=null },
-                        limits={ removeOverlay(); activePackage=null; startActivity(Intent(this@BlockingService,com.unscroll.app.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) })
+                        limits={ removeOverlay(); activePackage=null; startActivity(Intent(this@BlockingService,com.unscroll.app.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra(com.unscroll.app.MainActivity.EXTRA_DESTINATION,"Limits")) })
                 }
             }
         }

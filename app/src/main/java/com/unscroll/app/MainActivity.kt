@@ -17,8 +17,17 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { model.refresh() } }
+        routeIntent(intent)
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { model.resume() } }
         setContent { UnscrollApp(model) }
+    }
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        routeIntent(intent)
+    }
+    private fun routeIntent(intent: android.content.Intent) {
+        intent.getStringExtra(EXTRA_DESTINATION)?.let(model::openPage)
     }
     companion object { const val EXTRA_DESTINATION="com.unscroll.app.DESTINATION" }
 }

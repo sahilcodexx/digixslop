@@ -16,7 +16,12 @@ import java.time.LocalDate
 @dagger.hilt.android.lifecycle.HiltViewModel
 class UnscrollViewModel @javax.inject.Inject constructor(application: Application) : AndroidViewModel(application) {
     private val app = application as UnscrollApplication
-    val preferences = app.preferences.values.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    private val _preferences=MutableStateFlow<Preferences?>(null)
+    val preferences=_preferences.asStateFlow()
+    private val preferenceWrites=kotlinx.coroutines.channels.Channel<Preferences>(kotlinx.coroutines.channels.Channel.CONFLATED)
+    private var pendingPreferences: Preferences?=null
+    private val _requestedPage=MutableStateFlow<String?>(null)
+    val requestedPage=_requestedPage.asStateFlow()
     val limits = app.database.dao().limits().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val history = app.database.dao().focusHistory().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val clock = app.preferences.focus.stateIn(viewModelScope, SharingStarted.Eagerly, FocusClock(0,0,-1,false))
@@ -30,9 +35,24 @@ class UnscrollViewModel @javax.inject.Inject constructor(application: Applicatio
     val error = _error.asStateFlow()
     val installed = MutableStateFlow<List<AppUsage>>(emptyList())
     private var refreshJob: Job? = null
-    private var focusMutation: Job? = null
+    private var lastRefresh=0L
     val boot: Int get() = Settings.Global.getInt(app.contentResolver, Settings.Global.BOOT_COUNT, 0)
     init {
+        viewModelScope.launch {
+            app.preferences.values.collect { saved -> if(pendingPreferences==null) _preferences.value=saved }
+        }
+        viewModelScope.launch {
+            for(value in preferenceWrites) {
+                try {
+                    app.preferences.update(value)
+                    if(pendingPreferences==value) { pendingPreferences=null; _preferences.value=value }
+                } catch(cancel: CancellationException) { throw cancel }
+                catch(_: Exception) {
+                    if(pendingPreferences==value) { pendingPreferences=null; _preferences.value=app.preferences.values.first() }
+                    _error.value="Couldn’t save that setting. Please try again."
+                }
+            }
+        }
         refresh()
         viewModelScope.launch(Dispatchers.IO) {
             val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
@@ -40,17 +60,20 @@ class UnscrollViewModel @javax.inject.Inject constructor(application: Applicatio
                 AppUsage(info.activityInfo.packageName, info.loadLabel(app.packageManager).toString(), 0, 0)
             }.distinctBy { it.packageName }.filter { it.packageName != app.packageName }.sortedBy { it.label.lowercase() }
         }
-        viewModelScope.launch {
-            app.preferences.focus.collect { c ->
-                if (c.running && c.bootId != boot) app.preferences.saveFocus(c.copy(running = false))
-            }
-        }
     }
+    fun openPage(page: String) { if(page in setOf("Today","Insights","Limits","Focus","Settings","Permission health")) _requestedPage.value=page }
+    fun consumePage() { _requestedPage.value=null }
+    fun resume() {
+        if(SystemClock.elapsedRealtime()-lastRefresh>30_000L || _today.value.available!=app.usage.hasAccess()) refresh()
+        mutate { app.focus.reconcile() }
+    }
+
     fun refresh() {
         if (refreshJob?.isActive == true) return
         refreshJob = viewModelScope.launch {
             _busy.value = true; _error.value = null
             try {
+                withContext(Dispatchers.IO) {
                 val date = LocalDate.now()
                 val snapshot = app.usage.read(date)
                 _today.value = snapshot
@@ -61,28 +84,35 @@ class UnscrollViewModel @javax.inject.Inject constructor(application: Applicatio
                     day to value
                 }
                 _week.value = days
-            } catch (_: SecurityException) { _today.value = UsageSnapshot(); _error.value = "Usage access changed. You can reconnect it in Settings." }
+                try { com.unscroll.app.widget.UnscrollWidgets.cacheUsage(app,snapshot,date) }
+                catch(cancel: CancellationException) { throw cancel }
+                catch(error: Exception) { android.util.Log.w("Unscroll","Widget refresh failed",error) }
+                lastRefresh=SystemClock.elapsedRealtime()
+                }
+            } catch(cancel: CancellationException) { throw cancel }
+            catch (_: SecurityException) { _today.value = UsageSnapshot(); _error.value = "Usage access changed. You can reconnect it in Settings." }
             catch (_: Exception) { _error.value = "Couldn’t read usage right now. Please try again." }
             finally { _busy.value = false }
         }
     }
-    fun update(p: Preferences) { viewModelScope.launch { app.preferences.update(p) } }
-    fun saveLimit(limit: LimitEntity) { viewModelScope.launch { app.database.dao().saveLimit(limit) } }
-    fun deleteLimit(id: Long) { viewModelScope.launch { app.database.dao().deleteLimit(id) } }
-    fun startFocus(minutes: Int) = mutateFocus { app.preferences.saveFocus(FocusClock(minutes * 60_000L, SystemClock.elapsedRealtime(), boot, true)) }
-    fun toggleFocus() = mutateFocus {
-        val current = app.preferences.focus.first()
-        app.preferences.saveFocus(current.copy(remainingMs = current.remaining(SystemClock.elapsedRealtime(), boot), anchorElapsedMs = SystemClock.elapsedRealtime(), bootId = boot, running = !current.running))
+    fun update(p: Preferences) {
+        pendingPreferences=p
+        _preferences.value=p
+        preferenceWrites.trySend(p)
     }
-    fun finishFocus(completed: Boolean) = mutateFocus {
-        val current = app.preferences.focus.first()
-        if (current.remainingMs == 0L && !current.running) return@mutateFocus
-        // Duration is recorded only for completed sessions; partial accounting is a later feature.
-        if (completed) app.database.dao().saveFocus(FocusEntity(endedAt = System.currentTimeMillis(), durationMs = current.totalMs, label = "Focus", completed = true))
-        app.preferences.saveFocus(FocusClock(0,0,boot,false))
+    fun saveLimit(limit: LimitEntity) = mutate {
+        require(limit.minutes in 1..1440 && limit.packageName!=app.packageName)
+        app.database.dao().saveLimit(limit)
     }
-    private fun mutateFocus(action: suspend () -> Unit) {
-        if (focusMutation?.isActive == true) return
-        focusMutation = viewModelScope.launch { action() }
+    fun deleteLimit(id: Long) = mutate { app.database.dao().deleteLimit(id) }
+    fun startFocus(minutes: Int) = mutate { app.focus.start(minutes) }
+    fun toggleFocus() = mutate { app.focus.toggle() }
+    fun finishFocus(completed: Boolean) = mutate { if(completed) app.focus.reconcile() else app.focus.end() }
+    private fun mutate(action: suspend () -> Unit) {
+        viewModelScope.launch {
+            try { action() }
+            catch(cancel: CancellationException) { throw cancel }
+            catch(_: Exception) { _error.value="Couldn’t save that change. Please try again." }
+        }
     }
 }
