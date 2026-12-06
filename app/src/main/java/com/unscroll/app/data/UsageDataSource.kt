@@ -9,8 +9,10 @@ import com.unscroll.app.domain.*
 import java.time.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.ensureActive
 
 class UsageDataSource(private val context: Context) {
+    private val labels=java.util.concurrent.ConcurrentHashMap<String,String>()
     fun hasAccess(): Boolean = context.getSystemService(AppOpsManager::class.java).checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName) == AppOpsManager.MODE_ALLOWED
     suspend fun read(date: LocalDate): UsageSnapshot = withContext(Dispatchers.IO) {
         if (!hasAccess()) return@withContext UsageSnapshot()
@@ -25,6 +27,7 @@ class UsageDataSource(private val context: Context) {
         var unlocks = 0
         val event = UsageEvents.Event()
         while (events.hasNextEvent()) {
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
             events.getNextEvent(event)
             val pkg = event.packageName ?: ""
             when (event.eventType) {
@@ -49,7 +52,7 @@ class UsageDataSource(private val context: Context) {
             }
         }
         val apps = sessions.groupBy { it.packageName }.map { (pkg, ss) ->
-            val label = runCatching { context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg.substringAfterLast('.'))
+            val label = labels.getOrPut(pkg) { runCatching { context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg.substringAfterLast('.')) }
             AppUsage(pkg, label, ss.sumOf { it.end - it.start }, openings[pkg] ?: 0)
         }.sortedByDescending { it.durationMs }
         UsageSnapshot(apps, hourly, unlocks, true)

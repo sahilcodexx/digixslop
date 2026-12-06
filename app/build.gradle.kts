@@ -12,7 +12,18 @@ android {
     buildToolsVersion = "36.0.0"
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
 
-    buildTypes { release { isMinifyEnabled = false } }
+    buildTypes {
+        release { isMinifyEnabled = false }
+        create("performance") {
+            initWith(getByName("release"))
+            isDebuggable=false
+            isMinifyEnabled=true
+            isShrinkResources=true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            signingConfig=signingConfigs.getByName("debug")
+            matchingFallbacks+=listOf("release")
+        }
+    }
 }
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 dependencies {

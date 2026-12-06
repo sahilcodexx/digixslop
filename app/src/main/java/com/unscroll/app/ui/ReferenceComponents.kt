@@ -18,6 +18,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -81,39 +82,41 @@ import androidx.compose.ui.unit.dp
     val tilt=remember { Animatable(-4f) }
     val settle=AppMotion.release
     LaunchedEffect(Unit) { tilt.animateTo(0f,settle) }
-    Canvas(modifier.graphicsLayer { rotationZ=tilt.value; transformOrigin=TransformOrigin(.5f,.85f) }) {
-        withTransform({ scale(size.width/120f,size.height/170f,pivot=Offset.Zero) }) {
-            val outline=Stroke(1.6f)
-            val body=Path().apply {
-                moveTo(60f,18f)
-                cubicTo(70f,47f,81f,43f,106f,32f)
-                cubicTo(92f,57f,95f,63f,118f,71f)
-                cubicTo(91f,76f,88f,91f,105f,111f)
-                cubicTo(80f,101f,73f,105f,69f,129f)
-                cubicTo(59f,107f,49f,103f,29f,122f)
-                cubicTo(36f,97f,29f,87f,5f,86f)
-                cubicTo(28f,72f,33f,60f,15f,43f)
-                cubicTo(44f,49f,53f,41f,60f,18f)
-                close()
-            }
-            // Legs, shoes and waving arm sit behind the star.
-            drawLine(ink,Offset(48f,112f),Offset(42f,151f),2f)
-            drawLine(ink,Offset(72f,116f),Offset(78f,151f),2f)
-            drawOval(color,Offset(26f,150f),androidx.compose.ui.geometry.Size(27f,11f))
-            drawOval(ink,Offset(26f,150f),androidx.compose.ui.geometry.Size(27f,11f),style=outline)
-            drawOval(color,Offset(69f,150f),androidx.compose.ui.geometry.Size(28f,11f))
-            drawOval(ink,Offset(69f,150f),androidx.compose.ui.geometry.Size(28f,11f),style=outline)
-            val arm=Path().apply { moveTo(26f,62f); cubicTo(4f,56f,4f,33f,12f,13f); moveTo(12f,13f); lineTo(9f,4f); moveTo(12f,13f); lineTo(15f,2f); moveTo(12f,13f); lineTo(20f,8f) }
-            drawPath(arm,ink,style=outline)
-            drawPath(body,color)
-            drawPath(body,ink,style=outline)
-            drawOval(Color.White,Offset(45f,54f),androidx.compose.ui.geometry.Size(16f,28f))
-            drawOval(Color.White,Offset(68f,51f),androidx.compose.ui.geometry.Size(16f,28f))
-            drawOval(Color(0xFF291C30),Offset(49f,59f),androidx.compose.ui.geometry.Size(8f,17f))
-            drawOval(Color(0xFF291C30),Offset(72f,56f),androidx.compose.ui.geometry.Size(8f,17f))
-            val smile=Path().apply { moveTo(51f,88f); quadraticTo(66f,103f,79f,85f) }
-            drawPath(smile,ink,style=outline)
+    Canvas(modifier.graphicsLayer { rotationZ=tilt.value; transformOrigin=TransformOrigin(.5f,.85f) }) { drawBuddy(color,ink) }
+}
+
+internal fun DrawScope.drawBuddy(color: Color,ink: Color) {
+    withTransform({ scale(size.width/120f,size.height/170f,pivot=Offset.Zero) }) {
+        val outline=Stroke(1.6f)
+        val body=Path().apply {
+            moveTo(60f,18f)
+            cubicTo(70f,47f,81f,43f,106f,32f)
+            cubicTo(92f,57f,95f,63f,118f,71f)
+            cubicTo(91f,76f,88f,91f,105f,111f)
+            cubicTo(80f,101f,73f,105f,69f,129f)
+            cubicTo(59f,107f,49f,103f,29f,122f)
+            cubicTo(36f,97f,29f,87f,5f,86f)
+            cubicTo(28f,72f,33f,60f,15f,43f)
+            cubicTo(44f,49f,53f,41f,60f,18f)
+            close()
         }
+        // Legs, shoes and waving arm sit behind the star.
+        drawLine(ink,Offset(48f,112f),Offset(42f,151f),2f)
+        drawLine(ink,Offset(72f,116f),Offset(78f,151f),2f)
+        drawOval(color,Offset(26f,150f),androidx.compose.ui.geometry.Size(27f,11f))
+        drawOval(ink,Offset(26f,150f),androidx.compose.ui.geometry.Size(27f,11f),style=outline)
+        drawOval(color,Offset(69f,150f),androidx.compose.ui.geometry.Size(28f,11f))
+        drawOval(ink,Offset(69f,150f),androidx.compose.ui.geometry.Size(28f,11f),style=outline)
+        val arm=Path().apply { moveTo(26f,62f); cubicTo(4f,56f,4f,33f,12f,13f); moveTo(12f,13f); lineTo(9f,4f); moveTo(12f,13f); lineTo(15f,2f); moveTo(12f,13f); lineTo(20f,8f) }
+        drawPath(arm,ink,style=outline)
+        drawPath(body,color)
+        drawPath(body,ink,style=outline)
+        drawOval(Color.White,Offset(45f,54f),androidx.compose.ui.geometry.Size(16f,28f))
+        drawOval(Color.White,Offset(68f,51f),androidx.compose.ui.geometry.Size(16f,28f))
+        drawOval(Color(0xFF291C30),Offset(49f,59f),androidx.compose.ui.geometry.Size(8f,17f))
+        drawOval(Color(0xFF291C30),Offset(72f,56f),androidx.compose.ui.geometry.Size(8f,17f))
+        val smile=Path().apply { moveTo(51f,88f); quadraticTo(66f,103f,79f,85f) }
+        drawPath(smile,ink,style=outline)
     }
 }
 
@@ -132,22 +135,24 @@ import androidx.compose.ui.unit.dp
 @Composable internal fun Flower(modifier: Modifier) {
     val ink=MaterialTheme.colorScheme.onSurface.copy(alpha=.45f)
     val paper=MaterialTheme.colorScheme.secondaryContainer
-    Canvas(modifier) {
-        withTransform({ scale(size.width/90f,size.height/110f,pivot=Offset.Zero) }) {
-            val stroke=Stroke(1.4f)
-            repeat(10) { petal ->
-                withTransform({ rotate(petal*36f,pivot=Offset(40f,43f)) }) {
-                    drawOval(ink,Offset(33f,3f),androidx.compose.ui.geometry.Size(14f,30f),style=stroke)
-                }
+    Canvas(modifier) { drawFlower(ink,paper) }
+}
+
+internal fun DrawScope.drawFlower(ink: Color,paper: Color) {
+    withTransform({ scale(size.width/90f,size.height/110f,pivot=Offset.Zero) }) {
+        val stroke=Stroke(1.4f)
+        repeat(10) { petal ->
+            withTransform({ rotate(petal*36f,pivot=Offset(40f,43f)) }) {
+                drawOval(ink,Offset(33f,3f),androidx.compose.ui.geometry.Size(14f,30f),style=stroke)
             }
-            drawCircle(paper,19f,Offset(40f,43f))
-            drawCircle(ink,19f,Offset(40f,43f),style=stroke)
-            drawCircle(ink,1.5f,Offset(34f,40f))
-            drawCircle(ink,1.5f,Offset(47f,40f))
-            drawPath(Path().apply { moveTo(33f,47f); quadraticTo(40f,55f,48f,46f) },ink,style=stroke)
-            drawPath(Path().apply { moveTo(40f,63f); quadraticTo(33f,79f,45f,100f) },ink,style=stroke)
-            drawPath(Path().apply { moveTo(39f,79f); quadraticTo(10f,58f,14f,80f); quadraticTo(25f,92f,39f,79f); moveTo(40f,87f); quadraticTo(70f,64f,67f,85f); quadraticTo(55f,98f,40f,87f) },ink,style=stroke)
         }
+        drawCircle(paper,19f,Offset(40f,43f))
+        drawCircle(ink,19f,Offset(40f,43f),style=stroke)
+        drawCircle(ink,1.5f,Offset(34f,40f))
+        drawCircle(ink,1.5f,Offset(47f,40f))
+        drawPath(Path().apply { moveTo(33f,47f); quadraticTo(40f,55f,48f,46f) },ink,style=stroke)
+        drawPath(Path().apply { moveTo(40f,63f); quadraticTo(33f,79f,45f,100f) },ink,style=stroke)
+        drawPath(Path().apply { moveTo(39f,79f); quadraticTo(10f,58f,14f,80f); quadraticTo(25f,92f,39f,79f); moveTo(40f,87f); quadraticTo(70f,64f,67f,85f); quadraticTo(55f,98f,40f,87f) },ink,style=stroke)
     }
 }
 

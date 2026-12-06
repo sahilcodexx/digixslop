@@ -38,7 +38,7 @@ internal fun chartAxisLabel(durationMs: Long): String = when {
     val reveal=updateTransition(entered,label="Chart reveal")
     val heights=fractions.mapIndexed { index,value -> key(index) {
         reveal.animateFloat(transitionSpec={ AppMotion.chartBarSpec(index,fractions.size,!initialState && targetState) },
-            label="Usage bar $index") { visible -> if(visible) value else 0f }.value.coerceIn(0f,1f)
+            label="Usage bar $index") { visible -> if(visible) value else 0f }
     } }
     val bar=MaterialTheme.colorScheme.tertiaryContainer
     val peakColor=MaterialTheme.colorScheme.tertiary
@@ -51,7 +51,8 @@ internal fun chartAxisLabel(durationMs: Long): String = when {
             } else Canvas(Modifier.fillMaxWidth().height(112.dp)) {
                 val slot=size.width/heights.size.coerceAtLeast(1)
                 val width=minOf(slot*.68f,28.dp.toPx())
-                heights.forEachIndexed { index,fraction ->
+                heights.forEachIndexed { index,heightState ->
+                    val fraction=heightState.value.coerceIn(0f,1f)
                     if(fraction>0f) {
                         val height=(fraction*size.height).coerceAtLeast(2.dp.toPx())
                         drawRoundRect(if(values[index]==peak) peakColor else bar,

@@ -72,13 +72,18 @@ private val AppTypography = Typography(
     labelMedium=typeStyle(12,18,FontWeight.Medium),labelSmall=typeStyle(11,16,FontWeight.Medium)
 )
 
-@Composable fun UnscrollTheme(preferences: Preferences = Preferences(), content: @Composable () -> Unit) {
-    val dark = when(preferences.theme) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
-    val context = LocalContext.current
+internal fun appColorScheme(context: android.content.Context,preferences: Preferences,dark: Boolean): ColorScheme {
     var colors = if (preferences.dynamic && Build.VERSION.SDK_INT >= 31) {
         if(dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     } else if(dark) ReferenceDark else ReferenceLight
     if (dark && preferences.trueBlack) colors = colors.copy(background=Color.Black, surface=Color.Black)
+    return colors
+}
+
+@Composable fun UnscrollTheme(preferences: Preferences = Preferences(), content: @Composable () -> Unit) {
+    val dark = when(preferences.theme) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
+    val context = LocalContext.current
+    val colors=appColorScheme(context,preferences,dark)
     val view=LocalView.current
     if(!view.isInEditMode) SideEffect {
         (view.context as? Activity)?.window?.let { window ->

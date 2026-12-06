@@ -10,22 +10,22 @@ import org.junit.Test
 class AppMotionTest {
     @Test fun layoutSettlesWithoutOvershootingItsBounds() {
         val animation=TargetBasedAnimation(AppMotion.defaultSpatialSpec<Float>(),Float.VectorConverter,0f,1f)
-        val frames=(0..340 step 10).map { animation.getValueFromNanos(it*1_000_000L) }
+        val frames=(0..180 step 10).map { animation.getValueFromNanos(it*1_000_000L) }
         assertEquals(0f,frames.first(),0f)
         assertEquals(1f,frames.last(),0f)
         assertTrue(frames.all { it in 0f..1f })
         assertTrue(frames.zipWithNext().all { (a,b) -> b>=a })
-        assertTrue(animation.getValueFromNanos(170_000_000L)>.9f)
-        assertEquals(340_000_000L,animation.durationNanos)
+        assertTrue(animation.getValueFromNanos(90_000_000L)>.9f)
+        assertEquals(180_000_000L,animation.durationNanos)
     }
 
     @Test fun pressReleasesWithASmallBoundedBounce() {
         val animation=TargetBasedAnimation(AppMotion.release,Float.VectorConverter,.97f,1f)
-        val frames=(0..300 step 5).map { animation.getValueFromNanos(it*1_000_000L) }
+        val frames=(0..180 step 5).map { animation.getValueFromNanos(it*1_000_000L) }
         assertTrue(frames.max()>1f)
         assertTrue(frames.all { it in .97f..1.005f })
         assertEquals(1f,frames.last(),0f)
-        assertEquals(150,AppMotion.press.durationMillis)
+        assertEquals(70,AppMotion.press.durationMillis)
     }
 
     @Test fun chartStaggerIsBoundedAndDoesNotDelayLiveUpdates() {

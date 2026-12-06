@@ -68,16 +68,20 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
         val nav = rememberNavController()
         val entry by nav.currentBackStackEntryAsState()
         val route = entry?.destination?.route ?: "Today"
+        var lastRoot by rememberSaveable { mutableStateOf("Today") }
+        SideEffect { if(route in destinations.map { it.route }) lastRoot=route }
         val screenMotion = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntOffset>()
         val screenFade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-        val screenOffset = with(LocalDensity.current) { 28.dp.roundToPx() }
+        val screenOffset = with(LocalDensity.current) { 18.dp.roundToPx() }
         val today by model.today.collectAsStateWithLifecycle()
         val busy by model.busy.collectAsStateWithLifecycle()
         val error by model.error.collectAsStateWithLifecycle()
+        val messages=remember { SnackbarHostState() }
+        LaunchedEffect(error,route) { if(error!=null && route!="Today") messages.showSnackbar(error!!) }
         BoxWithConstraints {
             val expanded = maxWidth >= 720.dp
             val canvas=MaterialTheme.colorScheme.background
-            Scaffold(topBar={
+            Scaffold(snackbarHost={SnackbarHost(messages)},topBar={
                 Box(Modifier.drawWithCache {
                     val fade=32.dp.toPx()
                     val height=size.height+fade
@@ -91,27 +95,25 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
                     // Extend into the scroll viewport so cards fade underneath the header.
                     onDrawBehind { drawRect(scrim,size=Size(size.width,height)) }
                 }) {
-                AnimatedContent(targetState=route,transitionSpec={
-                    fadeIn(screenFade).togetherWith(fadeOut(screenFade))
-                },label="Page header") { chromeRoute ->
                 CenterAlignedTopAppBar(
                     colors=TopAppBarDefaults.topAppBarColors(containerColor=Color.Transparent,scrolledContainerColor=Color.Transparent),
-                    title={ Text(if(chromeRoute=="Today") "Daily check-in" else chromeRoute,style=MaterialTheme.typography.titleMedium) },
+                    title={ Crossfade(targetState=route,animationSpec=screenFade,label="Page title") { title ->
+                        Text(if(title=="Today") "Daily check-in" else title,style=MaterialTheme.typography.titleMedium)
+                    } },
                     navigationIcon={
-                        if(chromeRoute !in destinations.map { it.route }) IconButton(onClick={nav.popBackStack()}) { Icon(Icons.AutoMirrored.Rounded.ArrowBack,"Back") }
+                        if(route !in destinations.map { it.route }) IconButton(onClick={nav.popBackStack()}) { Icon(Icons.AutoMirrored.Rounded.ArrowBack,"Back") }
                         else Surface(shape=CircleShape,color=MaterialTheme.colorScheme.primaryContainer,modifier=Modifier.padding(start=16.dp).size(40.dp)) {
                             Box(contentAlignment=Alignment.Center) { Icon(Icons.Rounded.Spa,null,Modifier.size(22.dp)) }
                         }
                     },
                     actions={
-                        if(chromeRoute=="Today" || chromeRoute=="Insights") IconButton(onClick=model::refresh,enabled=!busy,
+                        if(route=="Today" || route=="Insights") IconButton(onClick=model::refresh,enabled=!busy,
                             modifier=Modifier.semantics { contentDescription=if(busy) "Refreshing usage" else "Refresh usage" }) {
                             if(busy) CircularProgressIndicator(Modifier.size(20.dp),strokeWidth=2.dp)
                             else Icon(Icons.Rounded.Refresh,null)
                         }
-                        if(chromeRoute in destinations.map { it.route }) FilledTonalIconButton(colors=IconButtonDefaults.filledTonalIconButtonColors(containerColor=MaterialTheme.colorScheme.surfaceContainer),onClick={nav.navigate("Settings")},modifier=Modifier.padding(end=12.dp)) { Icon(Icons.Rounded.Tune,"Settings") } }
+                        if(route in destinations.map { it.route }) FilledTonalIconButton(colors=IconButtonDefaults.filledTonalIconButtonColors(containerColor=MaterialTheme.colorScheme.surfaceContainer),onClick={nav.navigate("Settings")},modifier=Modifier.padding(end=12.dp)) { Icon(Icons.Rounded.Tune,"Settings") } }
                 )
-                }
                 }
             }) { padding ->
                 CompositionLocalProvider(LocalContentTopPadding provides 32.dp,LocalContentBottomPadding provides 24.dp) {
@@ -150,28 +152,41 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
                             modifier=Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom=12.dp),
                             enter=fadeIn(screenFade)+slideInVertically(screenMotion) { it/3 },
                             exit=fadeOut(screenFade)+slideOutVertically(screenMotion) { it/3 }) {
-                            Surface(shape=CircleShape,color=Color(0xFF201B23),tonalElevation=0.dp,shadowElevation=0.dp) {
-                                Row(Modifier.selectableGroup().padding(6.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                                    destinations.forEach { d ->
-                                        val selected=route==d.route
-                                        val source=remember(d.route) { MutableInteractionSource() }
-                                        val scale=pressScale(source)
-                                        val face by animateColorAsState(if(selected) MaterialTheme.colorScheme.primaryContainer else Color(0xFF201B23),
-                                            MaterialTheme.motionScheme.fastEffectsSpec(),label="Navigation selection")
-                                        Surface(selected=selected,interactionSource=source,
-                                            onClick={nav.navigate(d.route) { popUpTo("Today") { saveState=true }; launchSingleTop=true; restoreState=true }},
-                                            modifier=Modifier.size(52.dp).graphicsLayer { scaleX=scale.value; scaleY=scale.value }
-                                                .semantics { role=Role.Tab; contentDescription=d.route },
-                                            shape=CircleShape,tonalElevation=0.dp,shadowElevation=0.dp,
-                                            color=face,contentColor=if(selected) MaterialTheme.colorScheme.onPrimaryContainer else Color(0xFFD6CEDD)) {
-                                            Box(contentAlignment=Alignment.Center) { Icon(if(selected) d.selectedIcon else d.icon,null,Modifier.size(24.dp)) }
-                                        }
-                                    }
-                                }
+                            NavigationDock(if(route in destinations.map { it.route }) route else lastRoot) { target ->
+                                nav.navigate(target) { popUpTo("Today") { saveState=true }; launchSingleTop=true; restoreState=true }
                             }
                         }
                     }
                 }
+                }
+            }
+        }
+    }
+}
+
+@Composable private fun NavigationDock(route: String,onNavigate: (String)->Unit) {
+    val selectedIndex=destinations.indexOfFirst { it.route==route }.coerceAtLeast(0)
+    val target=with(LocalDensity.current) { (selectedIndex*58).dp.toPx() }
+    val position=androidx.compose.animation.core.animateFloatAsState(target,
+        MaterialTheme.motionScheme.fastSpatialSpec(),label="Navigation indicator")
+    Surface(shape=CircleShape,color=Color(0xFF201B23),tonalElevation=0.dp,shadowElevation=0.dp) {
+        Box(Modifier.padding(6.dp)) {
+            Surface(shape=CircleShape,color=MaterialTheme.colorScheme.primaryContainer,
+                modifier=Modifier.size(52.dp).graphicsLayer { translationX=position.value }) {}
+            Row(Modifier.selectableGroup(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                destinations.forEach { destination ->
+                    val selected=destination.route==route
+                    val source=remember(destination.route) { MutableInteractionSource() }
+                    val scale=pressScale(source)
+                    Surface(selected=selected,interactionSource=source,onClick={onNavigate(destination.route)},
+                        modifier=Modifier.size(52.dp).graphicsLayer { scaleX=scale.value; scaleY=scale.value }
+                            .semantics { role=Role.Tab; contentDescription=destination.route },
+                        shape=CircleShape,color=Color.Transparent,
+                        contentColor=if(selected) MaterialTheme.colorScheme.onPrimaryContainer else Color(0xFFD6CEDD)) {
+                        Box(contentAlignment=Alignment.Center) {
+                            Icon(if(selected) destination.selectedIcon else destination.icon,null,Modifier.size(24.dp))
+                        }
+                    }
                 }
             }
         }
@@ -329,11 +344,11 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
         Text("Limits reset at midnight. Essential system apps stay accessible.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
     }
     if(disclosure) AlertDialog(onDismissRequest={disclosure=false},icon={Icon(Icons.Rounded.Shield,null)},title={Text("Optional app-blocking access")},text={Text("Unscroll uses Android Accessibility to detect which app opens and display your daily-limit screen. It receives app package changes only. It does not read screen content, messages, passwords or screenshots. All data stays on this device. You may disable the service at any time in Android Settings. Usage access is also needed to check your daily budgets.")},confirmButton={TextButton(shapes=ButtonDefaults.shapes(),onClick={disclosure=false; context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))}) {Text("I agree · open settings")}},dismissButton={TextButton(shapes=ButtonDefaults.shapes(),onClick={disclosure=false}) {Text("Not now")}})
-    if(choosing) AppPicker(apps,onDismiss={choosing=false},onSelect={selected=it; editing=null; choosing=false})
+    if(choosing) AppPicker(apps,onDismiss={choosing=false},onSelect={app -> selected=app; editing=limits.firstOrNull { it.packageName==app.packageName }; choosing=false})
     selected?.let { app ->
         var minutes by remember(app.packageName) { mutableStateOf((editing?.minutes ?: 30).toString()) }
         val number=minutes.toIntOrNull()
-        AlertDialog(onDismissRequest={selected=null},title={Text("Make space around ${app.label}")},text={Column(verticalArrangement=Arrangement.spacedBy(12.dp)) { Text("Choose a daily allowance that feels realistic."); TextField(colors=flatTextFieldColors(),shape=MaterialTheme.shapes.medium,value=minutes,onValueChange={minutes=it.filter(Char::isDigit).take(4)},label={Text("Minutes per day")},supportingText={Text("1–1440 minutes")},isError=number==null || number !in 1..1440,keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Number),singleLine=true); Text("Resets at local midnight. Essential system apps remain accessible.",style=MaterialTheme.typography.bodySmall) }},confirmButton={TextButton(enabled=number!=null && number in 1..1440,onClick={model.saveLimit(LimitEntity(editing?.id ?: 0,app.packageName,app.label,number!!)); selected=null}) {Text("Save limit")}},dismissButton={TextButton(shapes=ButtonDefaults.shapes(),onClick={selected=null}){Text("Cancel")}})
+        AlertDialog(onDismissRequest={selected=null},title={Text("Make space around ${app.label}")},text={Column(verticalArrangement=Arrangement.spacedBy(12.dp)) { Text("Choose a daily allowance that feels realistic."); TextField(colors=flatTextFieldColors(),shape=MaterialTheme.shapes.medium,value=minutes,onValueChange={minutes=it.filter(Char::isDigit).take(4)},label={Text("Minutes per day")},supportingText={Text("1–1440 minutes")},isError=number==null || number !in 1..1440,keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Number),singleLine=true); Text("Resets at local midnight. Essential system apps remain accessible.",style=MaterialTheme.typography.bodySmall) }},confirmButton={TextButton(enabled=number!=null && number in 1..1440,onClick={model.saveLimit(LimitEntity(editing?.id ?: 0,app.packageName,app.label,number!!,enabled=editing?.enabled ?: true)); selected=null}) {Text("Save limit")}},dismissButton={TextButton(shapes=ButtonDefaults.shapes(),onClick={selected=null}){Text("Cancel")}})
     }
 }
 @Composable private fun AppPicker(apps: List<AppUsage>,onDismiss: () -> Unit,onSelect: (AppUsage) -> Unit) {
@@ -356,7 +371,7 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
     val clock by model.clock.collectAsStateWithLifecycle()
     val history by model.history.collectAsStateWithLifecycle()
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
-    LaunchedEffect(clock) { while(true) { now=SystemClock.elapsedRealtime(); delay(250) } }
+    LaunchedEffect(clock) { now=SystemClock.elapsedRealtime(); while(clock.running) { delay(1000); now=SystemClock.elapsedRealtime() } }
     val remaining=clock.remaining(now,model.boot)
     LaunchedEffect(remaining,clock.running) { if(clock.running && remaining==0L) model.finishFocus(true) }
     var minutes by rememberSaveable { mutableIntStateOf(25) }
