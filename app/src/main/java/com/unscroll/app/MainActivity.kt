@@ -20,4 +20,5 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { model.refresh() } }
         setContent { UnscrollApp(model) }
     }
+    companion object { const val EXTRA_DESTINATION="com.unscroll.app.DESTINATION" }
 }

@@ -1,0 +1,40 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:padding="12dp" android:background="@drawable/widget_usage_light">
+    <LinearLayout android:id="@+id/widget_hero" android:layout_width="match_parent" android:layout_height="104dp" android:layout_marginBottom="8dp" android:gravity="center_vertical" android:visibility="gone">
+        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical">
+            <TextView android:id="@+id/widget_hero_caption" style="@style/WidgetText" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/widget_today" android:textSize="11sp" />
+            <TextView android:id="@+id/widget_hero_title" style="@style/WidgetText" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="@string/widget_usage_hero" android:textSize="20sp" android:textFontWeight="600" />
+        </LinearLayout>
+        <ImageView android:id="@+id/widget_art" android:layout_width="72dp" android:layout_height="104dp" android:scaleType="fitCenter" android:importantForAccessibility="no" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/widget_panel" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center_vertical">
+        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center_vertical">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+                <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical">
+                    <TextView android:id="@+id/widget_title" style="@style/WidgetText" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/widget_screen_time" android:textSize="12sp" android:textFontWeight="600" />
+                    <TextView android:id="@+id/widget_updated" style="@style/WidgetText" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="9sp" android:visibility="gone" />
+                </LinearLayout>
+                <ImageButton android:id="@+id/widget_refresh" android:layout_width="48dp" android:layout_height="48dp" android:padding="12dp" android:background="@drawable/widget_refresh_ripple" android:contentDescription="@string/widget_refresh" android:visibility="gone" />
+            </LinearLayout>
+            <TextView android:id="@+id/widget_value" style="@style/WidgetText" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="—" android:textSize="24sp" android:textFontWeight="600" android:maxLines="1" />
+            <TextView android:id="@+id/widget_detail" style="@style/WidgetText" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="@string/widget_open_app" android:textSize="11sp" android:maxLines="2" />
+            <LinearLayout android:id="@+id/widget_chart_group" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="6dp" android:orientation="vertical" android:visibility="gone">
+                <ImageView android:id="@+id/widget_chart" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:scaleType="fitXY" android:contentDescription="@string/widget_chart_description" />
+                <LinearLayout android:layout_width="match_parent" android:layout_height="16dp" android:gravity="center_vertical">
+                    <TextView android:id="@+id/widget_axis_start" style="@style/WidgetText" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="00" android:textSize="10sp" />
+                    <TextView android:id="@+id/widget_axis_middle" style="@style/WidgetText" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="12" android:textSize="10sp" android:gravity="center" />
+                    <TextView android:id="@+id/widget_axis_end" style="@style/WidgetText" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="24" android:textSize="10sp" android:gravity="end" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+        <ImageView android:id="@+id/widget_compact_art" android:layout_width="56dp" android:layout_height="80dp" android:layout_marginStart="6dp" android:scaleType="fitCenter" android:importantForAccessibility="no" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="8dp" android:gravity="center_vertical">
+        <LinearLayout android:id="@+id/widget_primary" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:background="@drawable/widget_usage_action_light" android:gravity="center_vertical" android:paddingTop="4dp" android:paddingBottom="4dp" android:paddingEnd="4dp">
+            <TextView android:id="@+id/widget_primary_label" style="@style/WidgetText" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:paddingStart="14dp" android:text="@string/widget_insights" android:textSize="13sp" android:textFontWeight="600" />
+            <ImageView android:id="@+id/widget_primary_icon" android:layout_width="40dp" android:layout_height="40dp" android:padding="10dp" android:background="@drawable/widget_action_light" android:importantForAccessibility="no" />
+        </LinearLayout>
+        <ImageButton android:id="@+id/widget_secondary" android:layout_width="48dp" android:layout_height="48dp" android:layout_marginStart="8dp" android:padding="12dp" android:background="@drawable/widget_refresh_ripple" android:contentDescription="@string/widget_refresh" />
+    </LinearLayout>
+</LinearLayout>
