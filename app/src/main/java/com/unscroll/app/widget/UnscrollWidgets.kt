@@ -30,6 +30,7 @@ import com.unscroll.app.domain.FocusClock
 import com.unscroll.app.domain.UsageSnapshot
 import com.unscroll.app.domain.durationLabel
 import com.unscroll.app.ui.appColorScheme
+import com.unscroll.app.ui.contrastingInk
 import com.unscroll.app.ui.goalStatusLabel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
@@ -97,7 +98,7 @@ internal fun focusWidgetText(clock: FocusClock,remaining: Long,endTime: String):
     else -> FocusWidgetText("Paused","${if(remaining in 1..59_999) "<1m" else durationLabel(remaining)} remaining","Resume","End")
 }
 
-internal data class WidgetViews(val views: RemoteViews,val hasChart: Boolean=false,val usage: Boolean=false,val panelBackground: Int=R.drawable.widget_panel_light)
+internal data class WidgetViews(val views: RemoteViews,val hasChart: Boolean=false,val usage: Boolean=false,val panelBackground: Int=R.drawable.widget_panel_light,val summary: Boolean=false,val rowCount: Int=0,val compactInk: Int=0,val panelInk: Int=0,val hasUpdated: Boolean=false)
 
 object UnscrollWidgets {
     const val REFRESH="com.unscroll.app.widget.REFRESH"
@@ -112,25 +113,35 @@ object UnscrollWidgets {
         AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context,type))
 
     suspend fun cacheUsage(app: UnscrollApplication,snapshot: UsageSnapshot,date: LocalDate) {
-        app.getSharedPreferences("widget_usage",Context.MODE_PRIVATE).edit()
-            .putString("date",date.toString()).putBoolean("available",snapshot.available)
-            .putLong("total",snapshot.totalMs).putLong("updated",System.currentTimeMillis())
-            .putString("hourly",snapshot.hourly.joinToString(",")).apply()
+        val top=snapshot.apps.filter { it.durationMs>0 }.sortedByDescending { it.durationMs }.take(3)
+        app.getSharedPreferences("widget_usage",Context.MODE_PRIVATE).edit().apply {
+            putString("date",date.toString()); putBoolean("available",snapshot.available)
+            putLong("total",snapshot.totalMs); putLong("updated",System.currentTimeMillis())
+            putString("hourly",snapshot.hourly.joinToString(",")); putInt("top_count",top.size)
+            repeat(3) { index ->
+                val item=top.getOrNull(index)
+                putString("top_${index}_package",item?.packageName)
+                putString("top_${index}_label",item?.label)
+                putLong("top_${index}_duration",item?.durationMs ?: 0)
+            }
+        }.apply()
         updateUsage(app)
+        SummaryWidgets.update(app,true)
     }
     fun invalidateUsage(context: Context) { context.getSharedPreferences("widget_usage",Context.MODE_PRIVATE).edit().clear().apply() }
 
     suspend fun updateAll(app: UnscrollApplication,refreshUsage: Boolean) {
-        if(ids(app,UsageWidget::class.java).isNotEmpty()) {
+        if(ids(app,UsageWidget::class.java).isNotEmpty() || ids(app,TopAppsWidget::class.java).isNotEmpty()) {
             if(refreshUsage) {
                 val date=LocalDate.now()
                 cacheUsage(app,app.usage.read(date),date)
-            } else updateUsage(app)
+            } else { updateUsage(app); SummaryWidgets.update(app,true) }
         }
         updateFocus(app)
+        SummaryWidgets.update(app,false)
     }
 
-    private fun isDark(app: UnscrollApplication,prefs: Preferences): Boolean = when(prefs.theme) {
+    internal fun isDark(app: UnscrollApplication,prefs: Preferences): Boolean = when(prefs.theme) {
         "dark" -> true; "light" -> false
         else -> app.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK==Configuration.UI_MODE_NIGHT_YES
     }
@@ -150,15 +161,15 @@ object UnscrollWidgets {
         }
         views.setInt(R.id.widget_root,"setBackgroundResource",drawable)
         listOf(R.id.widget_title,R.id.widget_value,R.id.widget_detail).forEach { views.setTextColor(it,statsInk.toArgb()) }
-        val art=widgetArtwork(app,focus,colors.onSurface,colors.secondaryContainer)
+        val art=widgetArtwork(app,focus,ink,colors.secondaryContainer)
         views.setImageViewBitmap(R.id.widget_art,art)
         if(focus) {
             views.setTextViewText(R.id.widget_title,"Make time\nto focus.")
             views.setInt(R.id.widget_primary,"setBackgroundResource",if(dark) R.drawable.widget_action_dark else R.drawable.widget_action_light)
-            views.setTextColor(R.id.widget_primary_label,colors.onPrimary.toArgb())
-            views.setTextColor(R.id.widget_secondary,ink.toArgb())
+            views.setTextColor(R.id.widget_primary_label,contrastingInk(ink).toArgb())
+            views.setTextColor(R.id.widget_secondary,colors.onSurface.toArgb())
             views.setInt(R.id.widget_secondary,"setBackgroundResource",if(dark) R.drawable.widget_panel_dark else R.drawable.widget_panel_light)
-            views.setImageViewBitmap(R.id.widget_primary_icon,widgetIcon(app,Icons.Rounded.PlayArrow,colors.onPrimary))
+            views.setImageViewBitmap(R.id.widget_primary_icon,widgetIcon(app,Icons.Rounded.PlayArrow,contrastingInk(ink)))
         } else {
             views.setTextViewText(R.id.widget_title,"Screen time")
             views.setTextColor(R.id.widget_updated,colors.onSurfaceVariant.toArgb())
@@ -169,7 +180,7 @@ object UnscrollWidgets {
             views.setInt(R.id.widget_panel,"setBackgroundResource",if(dark) R.drawable.widget_panel_dark else R.drawable.widget_panel_light)
             views.setInt(R.id.widget_primary,"setBackgroundResource",if(dark) R.drawable.widget_usage_action_dark else R.drawable.widget_usage_action_light)
             views.setInt(R.id.widget_primary_icon,"setBackgroundResource",if(dark) R.drawable.widget_arrow_dark else R.drawable.widget_arrow_light)
-            views.setImageViewBitmap(R.id.widget_primary_icon,widgetIcon(app,Icons.Rounded.NorthEast,colors.surface))
+            views.setImageViewBitmap(R.id.widget_primary_icon,widgetIcon(app,Icons.Rounded.NorthEast,contrastingInk(ink)))
             views.setImageViewBitmap(R.id.widget_refresh,widgetIcon(app,Icons.Rounded.Refresh,colors.onSurface))
             views.setImageViewBitmap(R.id.widget_secondary,widgetIcon(app,Icons.Rounded.Refresh,ink))
             listOf(R.id.widget_axis_start,R.id.widget_axis_middle,R.id.widget_axis_end).forEach { views.setTextColor(it,colors.onSurfaceVariant.toArgb()) }
@@ -177,13 +188,13 @@ object UnscrollWidgets {
         if(Build.VERSION.SDK_INT>=31) {
             views.setColorStateList(R.id.widget_root,"setBackgroundTintList",ColorStateList.valueOf(background.toArgb()))
             if(focus) {
-                views.setColorStateList(R.id.widget_primary,"setBackgroundTintList",ColorStateList.valueOf(colors.primary.toArgb()))
+                views.setColorStateList(R.id.widget_primary,"setBackgroundTintList",ColorStateList.valueOf(ink.toArgb()))
                 views.setColorStateList(R.id.widget_secondary,"setBackgroundTintList",ColorStateList.valueOf(colors.surfaceContainer.toArgb()))
             } else {
                 views.setColorStateList(R.id.widget_panel,"setBackgroundTintList",ColorStateList.valueOf(colors.surfaceContainer.toArgb()))
                 views.setInt(R.id.widget_primary,"setBackgroundResource",R.drawable.widget_panel_light)
                 views.setColorStateList(R.id.widget_primary,"setBackgroundTintList",ColorStateList.valueOf(ink.copy(alpha=.1f).toArgb()))
-                views.setColorStateList(R.id.widget_primary_icon,"setBackgroundTintList",ColorStateList.valueOf(colors.onSurface.toArgb()))
+                views.setColorStateList(R.id.widget_primary_icon,"setBackgroundTintList",ColorStateList.valueOf(ink.toArgb()))
             }
         }
         views.setOnClickPendingIntent(R.id.widget_root,open(app,if(focus) "Focus" else "Today"))
@@ -196,11 +207,11 @@ object UnscrollWidgets {
         publish(app,widgetIds,usageViews(app))
     }
 
-    internal suspend fun usageViews(app: UnscrollApplication): WidgetViews {
+    internal suspend fun usageViews(app: UnscrollApplication,preferences: Preferences?=null): WidgetViews {
         val cache=app.getSharedPreferences("widget_usage",Context.MODE_PRIVATE)
         val available=app.usage.hasAccess()
         val fresh=available && cache.getBoolean("available",false) && cache.getString("date",null)==LocalDate.now().toString()
-        val prefs=app.preferences.values.first()
+        val prefs=preferences ?: app.preferences.values.first()
         val views=base(app,false,prefs)
         views.setTextViewText(R.id.widget_value,if(fresh) durationLabel(cache.getLong("total",0)) else "—")
         views.setTextViewText(R.id.widget_detail,when {
@@ -220,7 +231,9 @@ object UnscrollWidgets {
             val colors=appColorScheme(app,prefs,isDark(app,prefs))
             views.setImageViewBitmap(R.id.widget_chart,widgetChart(app,hourly,colors.tertiary.toArgb(),colors.tertiaryContainer.toArgb()))
         }
-        return WidgetViews(views,hasChart,usage=true,panelBackground=if(isDark(app,prefs)) R.drawable.widget_panel_dark else R.drawable.widget_panel_light)
+        val colors=appColorScheme(app,prefs,isDark(app,prefs))
+        return WidgetViews(views,hasChart,usage=true,panelBackground=if(isDark(app,prefs)) R.drawable.widget_panel_dark else R.drawable.widget_panel_light,
+            compactInk=colors.onTertiaryContainer.toArgb(),panelInk=colors.onSurface.toArgb(),hasUpdated=fresh)
     }
 
     suspend fun updateFocus(app: UnscrollApplication) {
@@ -229,19 +242,20 @@ object UnscrollWidgets {
         publish(app,widgetIds,focusViews(app))
     }
 
-    internal suspend fun focusViews(app: UnscrollApplication): WidgetViews {
+    internal suspend fun focusViews(app: UnscrollApplication,preferences: Preferences?=null): WidgetViews {
         val clock=app.preferences.focus.first()
         val remaining=clock.remaining(SystemClock.elapsedRealtime(),app.boot)
         val ending=Instant.ofEpochMilli(System.currentTimeMillis()+remaining).atZone(ZoneId.systemDefault()).format(time)
         val text=focusWidgetText(clock,remaining,ending)
-        val views=base(app,true,app.preferences.values.first())
+        val prefs=preferences ?: app.preferences.values.first()
+        val views=base(app,true,prefs)
         views.setTextViewText(R.id.widget_value,text.value)
         views.setTextViewText(R.id.widget_detail,text.detail)
         views.setTextViewText(R.id.widget_primary_label,if(clock.remainingMs<=0 || remaining<=0) "25 min" else text.primary)
         views.setTextViewText(R.id.widget_secondary,text.secondary)
         val active=clock.remainingMs>0 && remaining>0
-        val colors=appColorScheme(app,app.preferences.values.first(),isDark(app,app.preferences.values.first()))
-        views.setImageViewBitmap(R.id.widget_primary_icon,widgetIcon(app,if(active && clock.running) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,colors.onPrimary))
+        val colors=appColorScheme(app,prefs,isDark(app,prefs))
+        views.setImageViewBitmap(R.id.widget_primary_icon,widgetIcon(app,if(active && clock.running) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,contrastingInk(colors.onSecondaryContainer)))
         views.setContentDescription(R.id.widget_primary,if(active) "${text.primary} focus session" else "Start a 25 minute focus session")
         views.setContentDescription(R.id.widget_secondary,if(active) "End focus session" else "Start a 50 minute focus session")
         views.setOnClickPendingIntent(R.id.widget_primary,action(app,FocusWidget::class.java,if(active) TOGGLE else START_25))
@@ -250,13 +264,13 @@ object UnscrollWidgets {
     }
 
     suspend fun usageError(app: UnscrollApplication) {
-        val prefs=app.preferences.values.first()
-        val views=base(app,false,prefs)
-        views.setTextViewText(R.id.widget_detail,"Open Unscroll to retry")
-        views.setTextViewText(R.id.widget_primary_label,"Open Unscroll")
-        views.setOnClickPendingIntent(R.id.widget_primary,open(app,"Today"))
-        AppWidgetManager.getInstance(app).updateAppWidget(ids(app,UsageWidget::class.java),views)
+        val content=usageViews(app)
+        content.views.setTextViewText(R.id.widget_detail,"Open Unscroll to retry")
+        content.views.setTextViewText(R.id.widget_primary_label,"Open Unscroll")
+        content.views.setOnClickPendingIntent(R.id.widget_primary,open(app,"Today"))
+        publish(app,ids(app,UsageWidget::class.java),content)
     }
+
     suspend fun focusError(app: UnscrollApplication) {
         val views=base(app,true,app.preferences.values.first())
         views.setTextViewText(R.id.widget_value,"Focus")
@@ -272,12 +286,22 @@ object UnscrollWidgets {
         val wide=width>=280 && height>=180
         val tall=width>=280 && height>=340
         return RemoteViews(content.views).apply {
-            if(content.usage) {
+            if(content.summary) {
+                setViewVisibility(R.id.widget_summary_art,if(height>=320 && content.rowCount<3) View.VISIBLE else View.INVISIBLE)
+                val visible=minOf(content.rowCount,if(height>=320) 3 else 2)
+                listOf(R.id.widget_row_0,R.id.widget_row_1,R.id.widget_row_2).forEachIndexed { index,id ->
+                    setViewVisibility(id,if(index<visible) View.VISIBLE else View.GONE)
+                }
+            } else if(content.usage) {
+                listOf(R.id.widget_title,R.id.widget_value,R.id.widget_detail).forEach { id ->
+                    setTextColor(id,if(tall) content.panelInk else content.compactInk)
+                }
+                setViewVisibility(R.id.widget_spacer,if(tall) View.GONE else View.VISIBLE)
                 setViewVisibility(R.id.widget_hero,if(tall) View.VISIBLE else View.GONE)
                 setViewVisibility(R.id.widget_compact_art,if(tall) View.GONE else View.VISIBLE)
                 setViewVisibility(R.id.widget_refresh,if(tall) View.VISIBLE else View.GONE)
                 setViewVisibility(R.id.widget_secondary,if(tall) View.GONE else View.VISIBLE)
-                setViewVisibility(R.id.widget_updated,if(tall) View.VISIBLE else View.GONE)
+                setViewVisibility(R.id.widget_updated,if(tall && content.hasUpdated) View.VISIBLE else View.GONE)
                 setViewVisibility(R.id.widget_chart_group,if(tall && height>=400 && content.hasChart) View.VISIBLE else View.GONE)
                 setInt(R.id.widget_panel,"setBackgroundResource",if(tall) content.panelBackground else android.R.color.transparent)
                 val inset=if(tall) (12*density).toInt() else 0
@@ -296,10 +320,10 @@ object UnscrollWidgets {
         }
     }
 
-    private fun publish(app: UnscrollApplication,ids: IntArray,views: WidgetViews) {
+    internal fun publish(app: UnscrollApplication,ids: IntArray,views: WidgetViews) {
         val manager=AppWidgetManager.getInstance(app)
         if(Build.VERSION.SDK_INT>=31) {
-            val sizes=listOf(220 to 160,280 to 180,280 to 340,280 to 400,320 to 400)
+            val sizes=if(views.summary) listOf(220 to 260,280 to 280,280 to 340,320 to 400) else listOf(220 to 160,280 to 180,280 to 340,280 to 400,320 to 400)
             val responsive=RemoteViews(sizes.associate { (width,height) ->
                 SizeF(width.toFloat(),height.toFloat()) to sizedViews(app,views,width,height)
             })

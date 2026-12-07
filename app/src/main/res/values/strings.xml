@@ -1,1 +1,5 @@
-<resources><string name="app_name">Unscroll</string><string name="accessibility_description">Optional app blocking. Unscroll observes app package changes to apply your limits. It does not read screen content, messages or passwords. Disable this service at any time in Android settings.</string><string name="return_to_day">Return to my day</string><string name="manage_limits">Manage my limits</string></resources>
+<resources><string name="app_name">Unscroll</string><string name="accessibility_description">Optional app blocking. Unscroll observes app package changes to apply your limits. It does not read screen content, messages or passwords. Disable this service at any time in Android settings.</string><string name="return_to_day">Return to my day</string><string name="manage_limits">Manage my limits</string>    <string name="widget_top_apps_name">Top apps</string>
+    <string name="widget_top_apps_description">Your most used apps today, with a shortcut to all app usage.</string>
+    <string name="widget_limits_name">App limits</string>
+    <string name="widget_limits_description">Daily allowances and blocking setup, with a shortcut to manage limits.</string>
+</resources>

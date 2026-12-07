@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private object IconCache {
+internal object IconCache {
     private val cache=LruCache<String,Bitmap>(64)
     fun load(context: Context,packageName: String): Bitmap? {
         cache.get(packageName)?.let { return it }
