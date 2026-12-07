@@ -8,6 +8,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReferenceThemeTest {
+    @Test fun actionInkStaysReadableAcrossWallpaperTones() {
+        (0..255).forEach { shade ->
+            val background=androidx.compose.ui.graphics.Color(shade,shade,shade)
+            val ink=contrastingInk(background)
+            val ratio=(maxOf(background.luminance(),ink.luminance())+.05f)/(minOf(background.luminance(),ink.luminance())+.05f)
+            assertTrue("Shade $shade contrast is $ratio",ratio>=4.5f)
+        }
+    }
+
     @Test fun referencePaletteIsTheDefault() {
         assertEquals("light",Preferences().theme)
         assertFalse(Preferences().dynamic)
@@ -22,7 +31,7 @@ class ReferenceThemeTest {
                 colors.tertiaryContainer to colors.onTertiaryContainer,
                 colors.background to colors.onSurface,
                 colors.surfaceContainer to colors.onSurface,
-                colors.surfaceContainerHigh to colors.onSurface,
+                colors.surfaceContainerHigh to featureContentColor(colors,colors.surfaceContainerHigh),
                 colors.surfaceContainer to colors.onSurfaceVariant
             ).forEach { (background,text) ->
                 val light=maxOf(background.luminance(),text.luminance())

@@ -11,6 +11,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material.ripple.RippleAlpha
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
@@ -39,16 +40,41 @@ internal val ReferenceLight = lightColorScheme(
     onSurfaceVariant=Color(0xFF5E5A63), outline=Color(0xFF79747E), outlineVariant=Color(0xFFD5D8DF)
 )
 internal val ReferenceDark = darkColorScheme(
-    primary=Color(0xFFD6B8F2), onPrimary=Color(0xFF291C30),
-    primaryContainer=Color(0xFF503A66), onPrimaryContainer=Color(0xFFF1DEFF),
-    secondaryContainer=Color(0xFF62404E), onSecondaryContainer=Color(0xFFFFDFE9),
-    tertiaryContainer=Color(0xFF264F60), onTertiaryContainer=Color(0xFFC5EBF9),
-    background=Color(0xFF17151C), surface=Color(0xFF17151C),
-    onBackground=Color(0xFFF0EAF3), onSurface=Color(0xFFF0EAF3),
-    surfaceContainerLow=Color(0xFF211F28), surfaceContainer=Color(0xFF292631),
-    surfaceContainerHigh=Color(0xFF3D4566), surfaceContainerHighest=Color(0xFF35313E),
-    onSurfaceVariant=Color(0xFFCCC4D3), outlineVariant=Color(0xFF514958)
+    primary=Color(0xFFCDB5EC), onPrimary=Color(0xFF281D36),
+    primaryContainer=Color(0xFFBFAEDB), onPrimaryContainer=Color(0xFF2C2138),
+    secondary=Color(0xFFE5BACA), onSecondary=Color(0xFF3B2430),
+    secondaryContainer=Color(0xFFD5ABB8), onSecondaryContainer=Color(0xFF301923),
+    tertiary=Color(0xFFA7D2E1), onTertiary=Color(0xFF153541),
+    tertiaryContainer=Color(0xFF91BBCB), onTertiaryContainer=Color(0xFF162F39),
+    background=Color(0xFF15151B), surface=Color(0xFF15151B),
+    onBackground=Color(0xFFEEEAF2), onSurface=Color(0xFFEEEAF2),
+    surfaceContainerLowest=Color(0xFF19191F), surfaceContainerLow=Color(0xFF1D1D25),
+    surfaceContainer=Color(0xFF24232C), surfaceContainerHigh=Color(0xFFACB7DA),
+    surfaceContainerHighest=Color(0xFF34343F),
+    onSurfaceVariant=Color(0xFFB9B7C5), outlineVariant=Color(0xFF41414C)
 )
+
+internal fun contrastingInk(background: Color): Color {
+    val ink=Color(0xFF201B23)
+    val luminance=background.luminance()
+    return when {
+        (luminance+.05f)/(ink.luminance()+.05f)>=4.5f -> ink
+        1.05f/(luminance+.05f)>=4.5f -> Color.White
+        else -> Color.Black
+    }
+}
+
+internal fun featureContentColor(colors: ColorScheme,background: Color): Color = when(background) {
+    colors.primaryContainer -> colors.onPrimaryContainer
+    colors.secondaryContainer -> colors.onSecondaryContainer
+    colors.tertiaryContainer -> colors.onTertiaryContainer
+    else -> contrastingInk(background)
+}
+
+@Composable internal fun cardButtonColors(): ButtonColors {
+    val ink=LocalContentColor.current
+    return ButtonDefaults.buttonColors(containerColor=ink,contentColor=contrastingInk(ink))
+}
 
 private val Manrope = FontFamily(*listOf(400,500,600,700).map { weight ->
     Font(R.font.manrope,weight=FontWeight(weight),variationSettings=FontVariation.Settings(FontVariation.weight(weight)))
