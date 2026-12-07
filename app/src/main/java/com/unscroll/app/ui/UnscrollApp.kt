@@ -399,11 +399,11 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
             if(active) {
                 Text("%02d:%02d".format(remaining/60_000,(remaining/1000)%60),style=MaterialTheme.typography.displayLarge,
                     modifier=Modifier.fillMaxWidth().padding(vertical=24.dp),textAlign=TextAlign.Center)
-                Button(elevation=null,shapes=ButtonDefaults.shapes(),onClick=model::toggleFocus,modifier=Modifier.fillMaxWidth().heightIn(min=56.dp)) {
+                Button(colors=cardButtonColors(),elevation=null,shapes=ButtonDefaults.shapes(),onClick=model::toggleFocus,modifier=Modifier.fillMaxWidth().heightIn(min=56.dp)) {
                     Icon(if(clock.running) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,null)
                     Spacer(Modifier.width(8.dp)); Text(if(clock.running) "Pause session" else "Resume session")
                 }
-                TextButton(onClick={model.finishFocus(false)},modifier=Modifier.align(Alignment.CenterHorizontally)) { Text("End session") }
+                TextButton(colors=ButtonDefaults.textButtonColors(contentColor=LocalContentColor.current),onClick={model.finishFocus(false)},modifier=Modifier.align(Alignment.CenterHorizontally)) { Text("End session") }
             } else {
                 Box(Modifier.padding(vertical=16.dp)) {
                     MinuteStepper(minutes,5..120,5,"focus duration",{minutes=it},display=minutes.toString(),unit="minutes",valueStyle=MaterialTheme.typography.displayLarge)
@@ -411,7 +411,7 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
                 Row(Modifier.fillMaxWidth().selectableGroup(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                     listOf(25,50,90).forEach { value -> ChoicePill("$value min",minutes==value,{minutes=value},Modifier.weight(1f)) }
                 }
-                Button(elevation=null,shapes=ButtonDefaults.shapes(),onClick={model.startFocus(minutes)},modifier=Modifier.fillMaxWidth().heightIn(min=56.dp)) {
+                Button(colors=cardButtonColors(),elevation=null,shapes=ButtonDefaults.shapes(),onClick={model.startFocus(minutes)},modifier=Modifier.fillMaxWidth().heightIn(min=56.dp)) {
                     Icon(Icons.Rounded.PlayArrow,null); Spacer(Modifier.width(8.dp)); Text("Begin focus")
                 }
             }

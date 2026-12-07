@@ -61,13 +61,13 @@ import androidx.compose.ui.unit.dp
     val scale=pressScale(source)
     Card(elevation=flatCardElevation(),onClick=onClick,interactionSource=source,
         modifier=modifier.graphicsLayer { scaleX=scale.value; scaleY=scale.value },
-        shape=MaterialTheme.shapes.large,colors=CardDefaults.cardColors(containerColor=color,contentColor=MaterialTheme.colorScheme.onSurface)) {
+        shape=MaterialTheme.shapes.large,colors=CardDefaults.cardColors(containerColor=color,contentColor=featureContentColor(MaterialTheme.colorScheme,color))) {
         Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
             Text(title,style=MaterialTheme.typography.titleMedium)
             Row(Modifier.fillMaxWidth().height(94.dp),verticalAlignment=Alignment.Bottom,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.weight(1f)) {
                     if(flower) Flower(Modifier.widthIn(max=80.dp).fillMaxWidth().height(94.dp))
-                    else Buddy(Modifier.widthIn(max=72.dp).fillMaxWidth().height(94.dp),MaterialTheme.colorScheme.onSurface.copy(alpha=.20f))
+                    else Buddy(Modifier.widthIn(max=72.dp).fillMaxWidth().height(94.dp),LocalContentColor.current.copy(alpha=.20f))
                 }
                 ArrowMark()
             }
@@ -78,7 +78,7 @@ import androidx.compose.ui.unit.dp
 
 /** Small vector mascot: decorative, follows the card palette, and never holds UI text. */
 @Composable internal fun Buddy(modifier: Modifier=Modifier, color: Color=MaterialTheme.colorScheme.primaryContainer) {
-    val ink=MaterialTheme.colorScheme.onSurface
+    val ink=LocalContentColor.current
     val tilt=remember { Animatable(-4f) }
     val settle=AppMotion.release
     LaunchedEffect(Unit) { tilt.animateTo(0f,settle) }
@@ -121,19 +121,19 @@ internal fun DrawScope.drawBuddy(color: Color,ink: Color) {
 }
 
 @Composable internal fun PageBanner(title: String, subtitle: String, color: Color) {
-    Card(elevation=flatCardElevation(),shape=MaterialTheme.shapes.extraLarge,colors=CardDefaults.cardColors(containerColor=color,contentColor=MaterialTheme.colorScheme.onSurface)) {
+    Card(elevation=flatCardElevation(),shape=MaterialTheme.shapes.extraLarge,colors=CardDefaults.cardColors(containerColor=color,contentColor=featureContentColor(MaterialTheme.colorScheme,color))) {
         Row(Modifier.fillMaxWidth().padding(20.dp),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically) {
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)) {
                 Text(title,style=MaterialTheme.typography.headlineMedium)
                 Text(subtitle,style=MaterialTheme.typography.bodyMedium)
             }
-            Buddy(Modifier.width(92.dp).height(136.dp).padding(4.dp),MaterialTheme.colorScheme.onSurface.copy(alpha=.15f))
+            Buddy(Modifier.width(92.dp).height(136.dp).padding(4.dp),LocalContentColor.current.copy(alpha=.15f))
         }
     }
 }
 
 @Composable internal fun Flower(modifier: Modifier) {
-    val ink=MaterialTheme.colorScheme.onSurface.copy(alpha=.45f)
+    val ink=LocalContentColor.current.copy(alpha=.45f)
     val paper=MaterialTheme.colorScheme.secondaryContainer
     Canvas(modifier) { drawFlower(ink,paper) }
 }
@@ -157,7 +157,7 @@ internal fun DrawScope.drawFlower(ink: Color,paper: Color) {
 }
 
 @Composable internal fun ArrowMark() {
-    Surface(color=MaterialTheme.colorScheme.onSurface,contentColor=MaterialTheme.colorScheme.surface,shape=CircleShape,modifier=Modifier.size(48.dp)) {
+    Surface(color=LocalContentColor.current,contentColor=contrastingInk(LocalContentColor.current),shape=CircleShape,modifier=Modifier.size(48.dp)) {
         Box(contentAlignment=Alignment.Center) { Icon(Icons.Rounded.NorthEast,null,Modifier.size(22.dp)) }
     }
 }
