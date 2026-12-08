@@ -2,7 +2,7 @@
 
 A native, local-first Android digital wellbeing app built with Kotlin, Jetpack Compose and Material 3. No account, server, ads, analytics SDK, Internet permission or recurring hosting costs.
 
-**Status: functional preview, not the complete product specification.** The attached plan is preserved in [docs/PRODUCT_REQUIREMENTS.md](docs/PRODUCT_REQUIREMENTS.md). The debug APK builds, all 39 unit tests pass. Native feature checks cover isolated data stores, timer controls and widget rendering; see the testing record for exact scope. The shared playful UI was checked on an Android 16 phone with enlarged/bold text enabled; see [testing](docs/TESTING.md) for exact scope. See [roadmap](docs/ROADMAP.md) and [limitations](docs/KNOWN_LIMITATIONS.md) before using or distributing.
+**Status: functional preview, not the complete product specification.** The attached plan is preserved in [docs/PRODUCT_REQUIREMENTS.md](docs/PRODUCT_REQUIREMENTS.md). The debug APK builds, all 41 unit tests pass. Native feature checks cover isolated data stores, timer controls and widget rendering; see the testing record for exact scope. The shared playful UI was checked on an Android 16 phone with enlarged/bold text enabled; see [testing](docs/TESTING.md) for exact scope. See [roadmap](docs/ROADMAP.md) and [limitations](docs/KNOWN_LIMITATIONS.md) before using or distributing.
 
 ## Implemented
 
@@ -15,7 +15,7 @@ A native, local-first Android digital wellbeing app built with Kotlin, Jetpack C
 - Custom 5–120 minute focus sessions, serialized pause/resume/end, persisted monotonic timing, background completion reconciliation, explicit pause after reboot and idempotent completed-session history.
 - Playful pastel design with bundled Manrope typography, flat grouped controls, floating black navigation pill, rounded usage bars and a numeric focus timer. Matching dark mode, optional wallpaper colors, true-black mode and an adjustable daily app-time goal.
 - Versioned JSON backup/restore with validation before replacement, CSV usage export, delete history and full reset through Android Storage Access Framework.
-- Native Daily usage and Focus time home-screen widgets, matching app colors and bundled typography. Add them from Settings → Home-screen widgets or the launcher widget picker. Usage refresh/Insights and focus start/pause/resume/end actions use real app state.
+- Native Daily usage, Focus time, Top apps and App limits home-screen widgets, matching app colors and bundled typography. Add them from Settings → Home-screen widgets or the launcher widget picker. Usage refresh/Insights, focus start/pause/resume/end, daily top apps and configured limit/setup summaries use real app state.
 
 ## Build
 

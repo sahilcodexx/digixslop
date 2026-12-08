@@ -9,7 +9,7 @@
 - Focus reconciles completion through an application observer and a persisted elapsed-time alarm, including after process recreation. Android can delay the inexact alarm and launcher widget refresh during idle; no notification or exact-alarm permission is requested. A reboot pauses at the persisted snapshot. Ended partial sessions are not saved.
 - Backups are unencrypted. Room replacement is atomic, but preferences and Room are separate stores. A failure between them is not a cross-store transaction.
 - Reset/history deletion can be followed by a new Android usage import. Android's system usage history is separate.
-- Widgets support actual daily usage and focus controls, with responsive native layouts. Periodic usage refresh is scheduled by Android (at least 30 minutes); manual Refresh requests a new reading. Focus widgets show an end time and link to the live timer rather than publishing a stale countdown.
+- Widgets support daily usage, focus controls, daily top apps and configured app-limit summaries, with responsive native layouts. Periodic usage refresh is scheduled by Android (at least 30 minutes); manual Refresh requests a new reading. Focus widgets show an end time and link to the live timer rather than publishing a stale countdown.
 - Data retention, goals/challenges beyond one usage target, app details, categories, monthly analytics and advanced restriction UIs remain unimplemented.
 - Launcher uses temporary adaptive/monochrome vectors. The blocking overlay shares the app theme; custom splash branding remains work.
 - No signing credentials, signed production release, Google Play approval or physical-device compatibility claim.
