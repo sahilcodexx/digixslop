@@ -28,7 +28,7 @@ class FeatureSmokeTest : Instrumentation() {
         val result=Bundle()
         try {
             runBlocking { verifyDataAndFocus(); verifyWidgetViews() }
-            result.putString("stream","Passed: timer start/pause/resume/end/reboot/completion/retry; preferences; limit CRUD; JSON round trip and invalid restore; CSV escaping; history/reset isolation; registered widgets and native RemoteViews at four sizes, grouped text and footer placement.")
+            result.putString("stream","Passed: timer start/pause/resume/end/reboot/completion/retry; preferences; limit CRUD; JSON round trip and invalid restore; CSV escaping; history/reset isolation; four registered widgets; light/dark native RemoteViews, populated summary rows, compact statistics and footer placement.")
             finish(Activity.RESULT_OK,result)
         } catch(error: Throwable) {
             result.putString("stream",error.stackTraceToString())
@@ -138,6 +138,13 @@ class FeatureSmokeTest : Instrumentation() {
         val providers=AppWidgetManager.getInstance(app).installedProviders.filter { it.provider.packageName==app.packageName }
         check(providers.any { it.provider.className==UsageWidget::class.java.name })
         check(providers.any { it.provider.className==FocusWidget::class.java.name })
+        check(providers.any { it.provider.className==TopAppsWidget::class.java.name })
+        check(providers.any { it.provider.className==LimitsWidget::class.java.name })
+        val prefs=app.preferences.values.first()
+        val light=prefs.copy(theme="light",dynamic=false)
+        val dark=prefs.copy(theme="dark",dynamic=false)
+        val lightWidgets=listOf(UnscrollWidgets.usageViews(app,light),UnscrollWidgets.focusViews(app,light),SummaryWidgets.views(app,true,light),SummaryWidgets.views(app,false,light))
+        val darkWidgets=listOf(UnscrollWidgets.usageViews(app,dark),UnscrollWidgets.focusViews(app,dark),SummaryWidgets.views(app,true,dark),SummaryWidgets.views(app,false,dark))
         val usage=UnscrollWidgets.usageViews(app)
         val focus=UnscrollWidgets.focusViews(app)
         var renderFailure: Throwable?=null
@@ -155,17 +162,43 @@ class FeatureSmokeTest : Instrumentation() {
                 check(value.layout.getLineWidth(0)<=value.width+1)
                 val gap=detail.top+detail.baseline+detail.paint.fontMetrics.ascent-
                     (value.top+value.baseline+value.paint.fontMetrics.descent)
-                check(gap>=-2 && gap<=8*density+2) { "Related widget text separated by $gap pixels" }
+                if(!remote.summary) check(gap>=-2 && gap<=8*density+2) { "Related widget text separated by $gap pixels" }
                 val action=view.findViewById<View>(R.id.widget_primary)
                 val actionLabel=view.findViewById<TextView>(R.id.widget_primary_label)
                 check(actionLabel.text.isNotBlank() && action.hasOnClickListeners())
                 check(action.height>=48*density-1)
                 val actions=action.parent as View
                 check(kotlin.math.abs(actions.bottom-(view.height-view.paddingBottom))<=2) { "Widget actions overflow at ${widthDp}x$heightDp: bottom=${actions.bottom}, expected=${view.height-view.paddingBottom}" }
+                if(remote.usage && heightDp>=340 && widthDp>=280) {
+                    val panel=view.findViewById<View>(R.id.widget_panel)
+                    val chart=view.findViewById<View>(R.id.widget_chart_group)
+                    val statsHeight=panel.height-panel.paddingTop-panel.paddingBottom
+                    val stats=view.findViewById<View>(R.id.widget_value).parent as View
+                    val last=if(chart.visibility==View.VISIBLE) chart else detail
+                    val expected=maxOf(last.bottom.toFloat(),48*density)
+                    check(stats.height==last.bottom) { "Statistics column stretches past its content" }
+                    check(kotlin.math.abs(statsHeight-expected)<=4*density) { "Statistics panel contains empty height: $statsHeight vs $expected" }
+                }
                 return view
             }
             listOf(usage,focus).forEach { remote ->
                 listOf(220 to 160,340 to 180,314 to 360,360 to 400).forEach { (width,height) -> render(remote,width,height) }
+            }
+            val fullDay=usage.copy(views=android.widget.RemoteViews(usage.views),hasChart=true)
+            fullDay.views.setTextViewText(R.id.widget_value,"23h 59m")
+            listOf(220 to 160,340 to 180,314 to 360,360 to 400).forEach { (w,h) -> render(fullDay,w,h) }
+            listOf(lightWidgets,darkWidgets).forEach { widgets ->
+                widgets.forEach { remote ->
+                    val sizes=if(remote.summary) listOf(220 to 260,280 to 280,314 to 320,314 to 360,360 to 400) else listOf(220 to 160,340 to 180,314 to 360,360 to 400)
+                    sizes.forEach { (w,h) -> render(remote,w,h) }
+                }
+                widgets.filter { it.summary }.forEach { remote ->
+                    val fixture=remote.copy(views=android.widget.RemoteViews(remote.views),rowCount=3)
+                    fixture.views.setViewVisibility(R.id.widget_empty,View.GONE)
+                    listOf(R.id.widget_row_label_0,R.id.widget_row_label_1,R.id.widget_row_label_2).forEach { fixture.views.setTextViewText(it,"A long app name for layout checks") }
+                    listOf(R.id.widget_row_detail_0,R.id.widget_row_detail_1,R.id.widget_row_detail_2).forEach { fixture.views.setTextViewText(it,"23h 59m daily") }
+                    listOf(220 to 260,314 to 320,314 to 360).forEach { (w,h) -> render(fixture,w,h) }
+                }
             }
             fun preview(widthDp: Int,heightDp: Int,file: String) {
                 val width=(widthDp*density).toInt()
@@ -183,6 +216,21 @@ class FeatureSmokeTest : Instrumentation() {
                 File(targetContext.cacheDir,file).outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG,100,it) }
                 bitmap.recycle()
             }
+            val cellWidth=(314*density).toInt()
+            val cellHeight=(360*density).toInt()
+            val gutter=(12*density).toInt()
+            val grid=Bitmap.createBitmap(cellWidth*2+gutter*3,cellHeight*4+gutter*5,Bitmap.Config.ARGB_8888)
+            val gridCanvas=Canvas(grid).apply { drawColor(android.graphics.Color.rgb(238,242,244)) }
+            listOf(lightWidgets,darkWidgets).forEachIndexed { column,widgets ->
+                widgets.forEachIndexed { row,remote ->
+                    gridCanvas.save()
+                    gridCanvas.translate((gutter+column*(cellWidth+gutter)).toFloat(),(gutter+row*(cellHeight+gutter)).toFloat())
+                    render(remote,314,360).draw(gridCanvas)
+                    gridCanvas.restore()
+                }
+            }
+            File(targetContext.cacheDir,"widgets-theme-preview.png").outputStream().use { grid.compress(Bitmap.CompressFormat.PNG,100,it) }
+            grid.recycle()
             preview(340,180,"widgets-preview.png")
             preview(314,360,"widgets-tall-preview.png")
             } catch(error: Throwable) { renderFailure=error }
