@@ -19,5 +19,13 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_focus" />
         </receiver>
+        <receiver android:name=".widget.TopAppsWidget" android:exported="false" android:label="@string/widget_top_apps_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_top_apps" />
+        </receiver>
+        <receiver android:name=".widget.LimitsWidget" android:exported="false" android:label="@string/widget_limits_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_limits" />
+        </receiver>
     </application>
 </manifest>

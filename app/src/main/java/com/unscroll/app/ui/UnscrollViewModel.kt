@@ -61,7 +61,7 @@ class UnscrollViewModel @javax.inject.Inject constructor(application: Applicatio
             }.distinctBy { it.packageName }.filter { it.packageName != app.packageName }.sortedBy { it.label.lowercase() }
         }
     }
-    fun openPage(page: String) { if(page in setOf("Today","Insights","Limits","Focus","Settings","Permission health")) _requestedPage.value=page }
+    fun openPage(page: String) { if(page in setOf("Today","Insights","Limits","Focus","Settings","Permission health","All apps")) _requestedPage.value=page }
     fun consumePage() { _requestedPage.value=null }
     fun resume() {
         if(SystemClock.elapsedRealtime()-lastRefresh>30_000L || _today.value.available!=app.usage.hasAccess()) refresh()

@@ -41,6 +41,9 @@ class UnscrollApplication : Application() {
             }
         }
         scope.launch {
+            database.dao().limits().collectLatest { com.unscroll.app.widget.SummaryWidgets.update(this@UnscrollApplication,false) }
+        }
+        scope.launch {
             preferences.values.collectLatest { UnscrollWidgets.updateAll(this@UnscrollApplication,refreshUsage=false) }
         }
     }
