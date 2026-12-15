@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.toArgb
 import com.unscroll.app.R
 import com.unscroll.app.UnscrollApplication
 import com.unscroll.app.data.Preferences
+import com.unscroll.app.data.summary
 import com.unscroll.app.domain.durationLabel
 import com.unscroll.app.ui.IconCache
 import com.unscroll.app.ui.appColorScheme
@@ -112,10 +113,10 @@ internal object SummaryWidgets {
             val limits=app.database.dao().limits().first()
             val enabled=Settings.Secure.getString(app.contentResolver,Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
             val blocking=enabled.split(':').any { ComponentName.unflattenFromString(it)==ComponentName(app,com.unscroll.app.service.BlockingService::class.java) }
-            val state=limitsWidgetState(limits.size,limits.count { it.enabled },app.usage.hasAccess(),blocking)
+            val state=limitsWidgetState(limits.size,limits.count { it.enabled },app.usage.hasAccess() || limits.none { it.enabled && it.mode!="SCHEDULE" },blocking)
             page=state.page; action=state.action; status=state.status
             count=minOf(limits.size,3)
-            limits.take(3).forEachIndexed { i,limit -> row(i,limit.packageName,limit.label,if(limit.enabled) "${durationLabel(limit.minutes*60_000L)} daily" else "Paused") }
+            limits.take(3).forEachIndexed { i,limit -> row(i,limit.packageName,limit.label,if(limit.enabled) limit.summary() else "Paused") }
             empty="Choose an app and daily allowance"
         }
         if(error) { status="Couldn’t refresh"; action="Open Unscroll"; page=if(topApps) "All apps" else "Limits" }

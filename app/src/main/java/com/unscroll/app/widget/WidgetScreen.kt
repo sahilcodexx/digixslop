@@ -27,7 +27,7 @@ import com.unscroll.app.ui.cardButtonColors
         }
         ContentPanel(color=MaterialTheme.colorScheme.secondaryContainer) {
             Text("Focus time",style=MaterialTheme.typography.titleLarge)
-            Text("Start a 25 or 50 minute session. Pause, resume or end it without opening the app. Tap the card for the live timer.")
+            Text("Start a 25 or 50 minute session. Pause, resume or end it without opening the app. Uses the app selection saved in Focus. Tap the card for the live timer.")
             Button(colors=cardButtonColors(),onClick={
                 manual=!manager.isRequestPinAppWidgetSupported || !manager.requestPinAppWidget(ComponentName(context,FocusWidget::class.java),null,null)
             },elevation=null,modifier=Modifier.fillMaxWidth()) { Text("Add focus widget") }

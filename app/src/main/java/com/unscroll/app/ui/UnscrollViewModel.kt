@@ -29,10 +29,13 @@ class UnscrollViewModel @javax.inject.Inject constructor(application: Applicatio
     val today = _today.asStateFlow()
     private val _week = MutableStateFlow<List<Pair<LocalDate, UsageSnapshot>>>(emptyList())
     val week = _week.asStateFlow()
+    private val _previousWeek=MutableStateFlow<List<Pair<LocalDate,UsageSnapshot>>>(emptyList())
+    val previousWeek=_previousWeek.asStateFlow()
     private val _busy = MutableStateFlow(false)
     val busy = _busy.asStateFlow()
     private val _error = MutableStateFlow<String?>(null)
     val error = _error.asStateFlow()
+    val installedLoading=MutableStateFlow(true)
     val installed = MutableStateFlow<List<AppUsage>>(emptyList())
     private var refreshJob: Job? = null
     private var lastRefresh=0L
@@ -55,10 +58,15 @@ class UnscrollViewModel @javax.inject.Inject constructor(application: Applicatio
         }
         refresh()
         viewModelScope.launch(Dispatchers.IO) {
+            try {
+            val protected=com.unscroll.app.service.protectedPackages(app)
             val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
             installed.value = app.packageManager.queryIntentActivities(intent, 0).map { info ->
                 AppUsage(info.activityInfo.packageName, info.loadLabel(app.packageManager).toString(), 0, 0)
-            }.distinctBy { it.packageName }.filter { it.packageName != app.packageName }.sortedBy { it.label.lowercase() }
+            }.distinctBy { it.packageName }.filter { it.packageName !in protected }.sortedBy { it.label.lowercase() }
+            } catch(cancel: CancellationException) { throw cancel }
+            catch(_: Exception) { _error.value="Couldn’t read installed apps. Reopen Unscroll to try again." }
+            finally { installedLoading.value=false }
         }
     }
     fun openPage(page: String) { if(page in setOf("Today","Insights","Limits","Focus","Settings","Permission health","All apps")) _requestedPage.value=page }
@@ -77,13 +85,19 @@ class UnscrollViewModel @javax.inject.Inject constructor(application: Applicatio
                 val date = LocalDate.now()
                 val snapshot = app.usage.read(date)
                 _today.value = snapshot
-                val days = (6 downTo 0).map { ago ->
+                val days = (13 downTo 0).map { ago ->
                     val day = date.minusDays(ago.toLong())
-                    val value = if (ago == 0) snapshot else app.usage.read(day)
+                    var value = if (ago == 0) snapshot else app.usage.read(day)
+                    if(ago>0 && !value.historyAvailable) {
+                        val stored=app.database.dao().usage(day.toString(),day.toString()).first()
+                        if(stored.isNotEmpty()) value=UsageSnapshot(apps=stored.map { AppUsage(it.packageName,it.label,it.durationMs,it.openings) },available=value.available,historyAvailable=true)
+                    }
                     if (value.available) app.database.dao().replaceDay(day.toString(), value.apps.map { DailyUsageEntity(day.toString(), it.packageName, it.label, it.durationMs, it.openings) })
                     day to value
                 }
-                _week.value = days
+                _week.value = days.takeLast(7)
+                _previousWeek.value=days.take(7)
+                app.limits.checkpoint()
                 try { com.unscroll.app.widget.UnscrollWidgets.cacheUsage(app,snapshot,date) }
                 catch(cancel: CancellationException) { throw cancel }
                 catch(error: Exception) { android.util.Log.w("Unscroll","Widget refresh failed",error) }
@@ -100,11 +114,13 @@ class UnscrollViewModel @javax.inject.Inject constructor(application: Applicatio
         _preferences.value=p
         preferenceWrites.trySend(p)
     }
-    fun saveLimit(limit: LimitEntity) = mutate {
-        require(limit.minutes in 1..1440 && limit.packageName!=app.packageName)
-        app.database.dao().saveLimit(limit)
+    suspend fun persistLimit(limit: LimitEntity) {
+        require(app.packageName !in limit.packages())
+        app.limits.save(limit)
     }
-    fun deleteLimit(id: Long) = mutate { app.database.dao().deleteLimit(id) }
+    fun saveLimit(limit: LimitEntity)=mutate { persistLimit(limit) }
+    fun deleteLimit(id: Long) = mutate { app.limits.delete(id) }
+    suspend fun appHours(packageName: String)=app.usage.read(LocalDate.now(),packageName)
     fun startFocus(minutes: Int) = mutate { app.focus.start(minutes) }
     fun toggleFocus() = mutate { app.focus.toggle() }
     fun finishFocus(completed: Boolean) = mutate { if(completed) app.focus.reconcile() else app.focus.end() }

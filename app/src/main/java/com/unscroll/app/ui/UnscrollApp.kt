@@ -9,6 +9,7 @@ import androidx.compose.animation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -48,6 +49,8 @@ import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
+internal val LocalAppDetails=staticCompositionLocalOf<(String)->Unit> { {} }
+
 private data class Destination(val route: String, val icon: ImageVector, val selectedIcon: ImageVector)
 private val destinations = listOf(Destination("Today", Icons.Outlined.Home, Icons.Rounded.Home), Destination("Insights", Icons.Outlined.Leaderboard, Icons.Rounded.Leaderboard), Destination("Limits", Icons.Outlined.Lock, Icons.Rounded.Lock), Destination("Focus", Icons.Outlined.Timer, Icons.Rounded.Timer))
 
@@ -84,6 +87,10 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
         val screenFade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
         val screenOffset = with(LocalDensity.current) { 18.dp.roundToPx() }
         val today by model.today.collectAsStateWithLifecycle()
+        val savedRules by model.limits.collectAsStateWithLifecycle()
+        val restricted=remember(savedRules,today) {
+            savedRules.flatMap { it.packages() }.toSet().filter { restrictedApp(it,savedRules,today) }.toSet()
+        }
         val busy by model.busy.collectAsStateWithLifecycle()
         val error by model.error.collectAsStateWithLifecycle()
         val messages=remember { SnackbarHostState() }
@@ -108,7 +115,7 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
                 CenterAlignedTopAppBar(
                     colors=TopAppBarDefaults.topAppBarColors(containerColor=Color.Transparent,scrolledContainerColor=Color.Transparent),
                     title={ Crossfade(targetState=route,animationSpec=screenFade,label="Page title") { title ->
-                        Text(if(title=="Today") "Daily check-in" else title,style=MaterialTheme.typography.titleMedium)
+                        Text(if(title=="Today") "Daily check-in" else if(title=="App/{package}") "App details" else title,style=MaterialTheme.typography.titleMedium)
                     } },
                     navigationIcon={
                         if(route !in destinations.map { it.route }) IconButton(onClick={nav.popBackStack()}) { Icon(Icons.AutoMirrored.Rounded.ArrowBack,"Back") }
@@ -130,6 +137,7 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
                 Row(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
                     if(expanded) NavigationRail(containerColor=MaterialTheme.colorScheme.background) { destinations.forEach { d -> NavigationRailItem(selected=route==d.route,onClick={nav.navigate(d.route) { popUpTo("Today") { saveState=true }; launchSingleTop=true; restoreState=true }},icon={Icon(if(route==d.route) d.selectedIcon else d.icon,null)},label={Text(d.route)}) } }
                     Box(Modifier.weight(1f).fillMaxHeight()) {
+                        CompositionLocalProvider(LocalRestrictedApps provides restricted,LocalAppDetails provides { pkg -> nav.navigate("App/${Uri.encode(pkg)}") }) {
                         NavHost(nav,"Today",
                             enterTransition={
                                 val direction=pageDirection(initialState.destination.route,targetState.destination.route)
@@ -149,15 +157,17 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
                             }
                         ) {
                             composable("Today") { CompositionLocalProvider(LocalContentBottomPadding provides if(expanded) 24.dp else 112.dp) { TodayScreen(today,p,error,model::refresh,{nav.navigate("Focus")},{nav.navigate("All apps")},{nav.navigate("Limits")},{nav.navigate("Settings")},{nav.navigate("Insights")}) } }
-                            composable("Insights") { CompositionLocalProvider(LocalContentBottomPadding provides if(expanded) 24.dp else 112.dp) { val week by model.week.collectAsStateWithLifecycle(); InsightsScreen(week,today.available) } }
+                            composable("Insights") { CompositionLocalProvider(LocalContentBottomPadding provides if(expanded) 24.dp else 112.dp) { val week by model.week.collectAsStateWithLifecycle(); val previous by model.previousWeek.collectAsStateWithLifecycle(); InsightsScreen(week,previous,today.available) } }
                             composable("Limits") { CompositionLocalProvider(LocalContentBottomPadding provides if(expanded) 24.dp else 112.dp) { LimitsScreen(model) } }
                             composable("Focus") { CompositionLocalProvider(LocalContentBottomPadding provides if(expanded) 24.dp else 112.dp) { FocusScreen(model) } }
+                            composable("App/{package}") { screen -> AppDetailsScreen(model,screen.arguments?.getString("package").orEmpty()) }
                             composable("All apps") { AppsScreen(today.apps) }
                             composable("Settings") { SettingsScreen(p,model::update,today.available,{nav.navigate("Widgets")},{nav.navigate("Permission health")},{nav.navigate("Privacy")},{nav.navigate("Data management")}) }
                             composable("Permission health") { PermissionScreen(today.available) }
                             composable("Widgets") { com.unscroll.app.widget.WidgetScreen() }
                             composable("Privacy") { PrivacyScreen() }
                             composable("Data management") { DataScreen() }
+                        }
                         }
                         androidx.compose.animation.AnimatedVisibility(visible=!expanded && route in destinations.map { it.route },
                             modifier=Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom=12.dp),
@@ -278,7 +288,8 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
 }
 @Composable private fun Metric(label: String,value: String,modifier: Modifier=Modifier) { Surface(modifier=modifier,shape=MaterialTheme.shapes.large,color=MaterialTheme.colorScheme.surfaceContainer) { Column(Modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) { Text(value,style=MaterialTheme.typography.headlineMedium); Text(label,style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant) } } }
 @Composable private fun AppRow(app: AppUsage) {
-    ListItem(headlineContent={Text(app.label,style=MaterialTheme.typography.titleMedium)},
+    val open=LocalAppDetails.current
+    ListItem(modifier=Modifier.clickable { open(app.packageName) },headlineContent={Text(app.label,style=MaterialTheme.typography.titleMedium)},
         supportingContent={Text("${app.openings} estimated openings",style=MaterialTheme.typography.bodySmall)},
         leadingContent={AppIcon(app.packageName,app.label)},
         trailingContent={Text(durationLabel(app.durationMs),style=MaterialTheme.typography.titleMedium)},
@@ -290,19 +301,20 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
     }
 }
 @Composable private fun EmptyState(title: String,body: String) { Column(Modifier.fillMaxWidth().padding(vertical=24.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) { Text(title,style=MaterialTheme.typography.titleLarge); Text(body,color=MaterialTheme.colorScheme.onSurfaceVariant) } }
-@Composable private fun InsightsScreen(week: List<Pair<LocalDate,UsageSnapshot>>,available: Boolean) {
+@Composable private fun InsightsScreen(week: List<Pair<LocalDate,UsageSnapshot>>,previous: List<Pair<LocalDate,UsageSnapshot>>,available: Boolean) {
     ScreenColumn {
         PageBanner("A little perspective.","Your week, one day at a time.",MaterialTheme.colorScheme.tertiaryContainer)
         if(!available) AccessCard() else {
-            val days=week.filter { it.second.available }
+            val days=week.filter { it.second.available && it.second.historyAvailable }
             val average=if(days.isEmpty()) 0 else days.sumOf { it.second.totalMs }/days.size
             ContentPanel {
                 Text("Daily average",style=MaterialTheme.typography.titleMedium)
                 Text(durationLabel(average),style=MaterialTheme.typography.displayMedium)
                 UsageChart(week.map { it.second.totalMs },week.map { it.first.format(DateTimeFormatter.ofPattern("EE")) },
                     week.joinToString { "${it.first}: ${durationLabel(it.second.totalMs)}" })
-                Text("Last 7 days",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("${days.size}/7 days recorded",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            WeeklyComparison(week,previous)
             val peak=week.flatMap { it.second.hourly.withIndex().toList() }.groupBy { it.index }.maxByOrNull { it.value.sumOf { v -> v.value } }
             if(peak!=null && peak.value.sumOf { it.value }>0) ContentPanel(color=MaterialTheme.colorScheme.primaryContainer) {
                 Text("Your busiest hour",style=MaterialTheme.typography.titleMedium)
@@ -322,63 +334,17 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
 @Composable private fun AppsScreen(apps: List<AppUsage>) {
     var query by rememberSaveable { mutableStateOf("") }
     Column(Modifier.fillMaxSize().padding(horizontal=24.dp).padding(top=LocalContentTopPadding.current)) {
-        TextField(colors=flatTextFieldColors(),shape=MaterialTheme.shapes.large,value=query,onValueChange={query=it},label={Text("Search your usage")},leadingIcon={Icon(Icons.Rounded.Search,null)},modifier=Modifier.fillMaxWidth(),singleLine=true)
-        val filtered=apps.filter { it.label.contains(query,true) }
+        AppSearchField(query,{query=it})
+        val filtered=apps.filter { matchesAppSearch(it,query) }
         if(filtered.isEmpty()) EmptyState(if(query.isBlank()) "No usage yet" else "No matching apps",if(query.isBlank()) "App activity appears here after usage access is connected." else "Try another app name.")
         LazyColumn(Modifier.clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainer)) { items(filtered,key={it.packageName}) { AppRow(it) } }
     }
 }
 
-@Composable private fun LimitsScreen(model: UnscrollViewModel) {
-    val limits by model.limits.collectAsStateWithLifecycle()
-    val apps by model.installed.collectAsStateWithLifecycle()
-    var choosing by rememberSaveable { mutableStateOf(false) }
-    var selected by remember { mutableStateOf<AppUsage?>(null) }
-    var editing by remember { mutableStateOf<LimitEntity?>(null) }
-    val context=LocalContext.current
-    var disclosure by rememberSaveable { mutableStateOf(false) }
-    ScreenColumn {
-        PageBanner("Control your scroll.\nNot your day.","Set realistic limits for the apps that take your attention.",MaterialTheme.colorScheme.primaryContainer)
-        if(!blockingEnabled()) Card(elevation=flatCardElevation(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceContainer),shape=MaterialTheme.shapes.large) { Column(Modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-            Text("Connect app blocking",style=MaterialTheme.typography.titleMedium)
-            Text("Enable usage access and the optional blocking service to enforce your limits.")
-            TextButton(shapes=ButtonDefaults.shapes(),onClick={disclosure=true}) { Text("Set up app blocking") }
-        } }
-        Button(elevation=null,shapes=ButtonDefaults.shapes(),onClick={choosing=true},modifier=Modifier.fillMaxWidth().heightIn(min=56.dp)) { Icon(Icons.Rounded.Add,null); Spacer(Modifier.width(8.dp)); Text("Add app limit") }
-        if(limits.isEmpty()) EmptyState("Start with one app","A small, realistic boundary is a good place to begin.")
-        limits.forEach { rule ->
-            Card(elevation=flatCardElevation(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceContainer),shape=MaterialTheme.shapes.large) { Column(Modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                Row(horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically) { AppIcon(rule.packageName,rule.label); Column(Modifier.weight(1f)) { Text(rule.label,style=MaterialTheme.typography.titleLarge); Text("${rule.minutes} minutes each day",color=MaterialTheme.colorScheme.onSurfaceVariant) }; Switch(colors=flatSwitchColors(),modifier=Modifier.semantics { contentDescription="Limit for ${rule.label}" },checked=rule.enabled,onCheckedChange={model.saveLimit(rule.copy(enabled=it))}) }
-                Row { TextButton(shapes=ButtonDefaults.shapes(),onClick={editing=rule; selected=AppUsage(rule.packageName,rule.label,0,0)}) { Text("Edit") }; TextButton(shapes=ButtonDefaults.shapes(),onClick={model.deleteLimit(rule.id)}) { Text("Remove") } }
-            } }
-        }
-        Text("Limits reset at midnight. Essential system apps stay accessible.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-    if(disclosure) AlertDialog(onDismissRequest={disclosure=false},icon={Icon(Icons.Rounded.Shield,null)},title={Text("Optional app-blocking access")},text={Text("Unscroll uses Android Accessibility to detect which app opens and display your daily-limit screen. It receives app package changes only. It does not read screen content, messages, passwords or screenshots. All data stays on this device. You may disable the service at any time in Android Settings. Usage access is also needed to check your daily budgets.")},confirmButton={TextButton(shapes=ButtonDefaults.shapes(),onClick={disclosure=false; context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))}) {Text("I agree · open settings")}},dismissButton={TextButton(shapes=ButtonDefaults.shapes(),onClick={disclosure=false}) {Text("Not now")}})
-    if(choosing) AppPicker(apps,onDismiss={choosing=false},onSelect={app -> selected=app; editing=limits.firstOrNull { it.packageName==app.packageName }; choosing=false})
-    selected?.let { app ->
-        var minutes by remember(app.packageName) { mutableStateOf((editing?.minutes ?: 30).toString()) }
-        val number=minutes.toIntOrNull()
-        AlertDialog(onDismissRequest={selected=null},title={Text("Make space around ${app.label}")},text={Column(verticalArrangement=Arrangement.spacedBy(12.dp)) { Text("Choose a daily allowance that feels realistic."); TextField(colors=flatTextFieldColors(),shape=MaterialTheme.shapes.medium,value=minutes,onValueChange={minutes=it.filter(Char::isDigit).take(4)},label={Text("Minutes per day")},supportingText={Text("1–1440 minutes")},isError=number==null || number !in 1..1440,keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Number),singleLine=true); Text("Resets at local midnight. Essential system apps remain accessible.",style=MaterialTheme.typography.bodySmall) }},confirmButton={TextButton(enabled=number!=null && number in 1..1440,onClick={model.saveLimit(LimitEntity(editing?.id ?: 0,app.packageName,app.label,number!!,enabled=editing?.enabled ?: true)); selected=null}) {Text("Save limit")}},dismissButton={TextButton(shapes=ButtonDefaults.shapes(),onClick={selected=null}){Text("Cancel")}})
-    }
-}
-@Composable private fun AppPicker(apps: List<AppUsage>,onDismiss: () -> Unit,onSelect: (AppUsage) -> Unit) {
-    var query by rememberSaveable { mutableStateOf("") }
-    ModalBottomSheet(onDismissRequest=onDismiss) { Column(Modifier.fillMaxWidth().imePadding().padding(horizontal=24.dp)) {
-        Text("Choose an app",style=MaterialTheme.typography.headlineSmall)
-        TextField(colors=flatTextFieldColors(),value=query,onValueChange={query=it},shape=MaterialTheme.shapes.large,leadingIcon={Icon(Icons.Rounded.Search,null)},label={Text("Search installed apps")},modifier=Modifier.fillMaxWidth().padding(vertical=16.dp),singleLine=true)
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max=480.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            items(apps.filter { it.label.contains(query,true) },key={it.packageName}) { app ->
-                Surface(onClick={onSelect(app)},shape=MaterialTheme.shapes.medium,color=MaterialTheme.colorScheme.surfaceContainer) {
-                    ListItem(headlineContent={Text(app.label)},leadingContent={AppIcon(app.packageName,app.label)},
-                        trailingContent={Icon(Icons.Rounded.Add,null)},colors=ListItemDefaults.colors(containerColor=Color.Transparent))
-                }
-            }
-        }
-        Spacer(Modifier.height(24.dp))
-    } }
-}
 @Composable private fun FocusScreen(model: UnscrollViewModel) {
+    val preferences by model.preferences.collectAsStateWithLifecycle()
+    val apps by model.installed.collectAsStateWithLifecycle()
+    var choosingApps by rememberSaveable { mutableStateOf(false) }
     val clock by model.clock.collectAsStateWithLifecycle()
     val history by model.history.collectAsStateWithLifecycle()
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
@@ -416,7 +382,15 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
                 }
             }
         }
-        InfoDisclosure("About focus sessions","The timer continues when you leave Unscroll. It does not block apps or send notifications. You can set daily app limits separately from Limits.")
+        preferences?.let { p ->
+            ContentPanel {
+                Text(if(p.focusApps.isEmpty()) "Timer only" else "${p.focusApps.size} focus apps selected",style=MaterialTheme.typography.titleMedium)
+                TextButton(enabled=!active,onClick={choosingApps=true}) { Text("Choose focus apps") }
+                if(p.focusApps.isNotEmpty() && !blockingEnabled()) Text("Connect blocking in Limits to restrict these apps.",style=MaterialTheme.typography.bodySmall)
+                if(active) Text("End this session to change its app selection.",style=MaterialTheme.typography.bodySmall)
+            }
+        }
+        InfoDisclosure("About focus sessions","Your timer continues outside Unscroll. Selected apps are blocked while the timer runs; pausing releases the focus restriction. Other limits still apply. Optional completion reminders are in Settings.")
         SectionTitle("Time well spent")
         if(history.isEmpty()) ContentPanel {
             Text("Your first moment awaits",style=MaterialTheme.typography.titleMedium)
@@ -430,6 +404,8 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
         }
         } }
     }
+    if(choosingApps) preferences?.let { p -> AppSelectionSheet(apps,p.focusApps,{choosingApps=false}) { model.update(p.copy(focusApps=it)); choosingApps=false } }
+
 }
 @Composable private fun SettingsScreen(p: Preferences,update: (Preferences)->Unit,usage: Boolean,widgets: () -> Unit,health: () -> Unit,privacy: () -> Unit,data: () -> Unit) {
     ScreenColumn {
@@ -453,6 +429,7 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
                 }
             }
         }
+        ReminderSettings(p,update)
         ContentPanel {
             SettingsLink("Home-screen widgets",Icons.Rounded.Widgets,widgets,"Usage and focus at a glance")
             SettingsLink("Permissions",Icons.Rounded.VerifiedUser,health,if(usage) "Usage access connected" else "Usage access not connected")
@@ -462,7 +439,7 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
         Text("Unscroll 0.1.0",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.align(Alignment.CenterHorizontally).padding(8.dp))
     }
 }
-@Composable private fun blockingEnabled(): Boolean {
+@Composable internal fun blockingEnabled(): Boolean {
     val context=LocalContext.current
     val enabled=Settings.Secure.getString(context.contentResolver,Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
     return enabled.split(':').any { it.contains("${context.packageName}/") && it.contains("BlockingService") }
