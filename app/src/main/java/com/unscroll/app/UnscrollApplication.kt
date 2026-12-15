@@ -15,11 +15,12 @@ class UnscrollApplication : Application() {
     val scope=CoroutineScope(SupervisorJob()+Dispatchers.IO+CoroutineExceptionHandler { _,error ->
         android.util.Log.e("Unscroll","Background update failed",error)
     })
-    val database by lazy { Room.databaseBuilder(this, UnscrollDatabase::class.java, "unscroll.db").build() }
+    val database by lazy { Room.databaseBuilder(this, UnscrollDatabase::class.java, "unscroll.db").addMigrations(RULE_MIGRATION).build() }
     val preferences by lazy { PreferenceStore(this) }
     val usage by lazy { UsageDataSource(this) }
+    val limits by lazy { LimitStore(database.dao(),{ from,to -> usage.readInterval(from,to) }) }
     val boot: Int get()=Settings.Global.getInt(contentResolver,Settings.Global.BOOT_COUNT,0)
-    val focus by lazy { FocusController(preferences,database.dao(),SystemClock::elapsedRealtime,{boot},System::currentTimeMillis) }
+    val focus by lazy { FocusController(preferences,database.dao(),SystemClock::elapsedRealtime,{boot},System::currentTimeMillis,{ com.unscroll.app.service.Reminders.focus(this) }) }
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)

@@ -11,7 +11,8 @@ class FocusController(
     private val dao: UnscrollDao,
     private val elapsed: () -> Long,
     private val boot: () -> Int,
-    private val wall: () -> Long
+    private val wall: () -> Long,
+    private val completed: suspend () -> Unit = {}
 ) {
     private val mutex=Mutex()
 
@@ -58,8 +59,9 @@ class FocusController(
     private suspend fun complete(current: FocusClock) {
         val late=(elapsed()-current.anchorElapsedMs-current.remainingMs).coerceAtLeast(0)
         // Stable IDs make a retried completion safe after a crash between the two stores.
-        dao.saveFocus(FocusEntity(id=current.sessionId,endedAt=(wall()-late).coerceAtLeast(1),
+        val inserted=dao.saveFocus(FocusEntity(id=current.sessionId,endedAt=(wall()-late).coerceAtLeast(1),
             durationMs=current.totalMs,label="Focus",completed=true))
         preferences.saveFocus(FocusClock(0,0,boot(),false))
+        if(inserted!=-1L) completed()
     }
 }

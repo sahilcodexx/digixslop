@@ -13,8 +13,8 @@ import java.time.LocalDate
 
 /** Versioned, local SAF backups. Validate the complete document before touching live data. */
 class DataManager(private val context: Context,private val database: UnscrollDatabase,
-    private val preferences: PreferenceStore,private val focus: FocusController,private val changed: suspend () -> Unit = {}) {
-    constructor(app: UnscrollApplication): this(app,app.database,app.preferences,app.focus,{
+    private val preferences: PreferenceStore,private val focus: FocusController,private val ruleStore: LimitStore?=null,private val changed: suspend () -> Unit = {}) {
+    constructor(app: UnscrollApplication): this(app,app.database,app.preferences,app.focus,app.limits,{
         com.unscroll.app.widget.UnscrollWidgets.invalidateUsage(app)
         try { com.unscroll.app.widget.UnscrollWidgets.updateAll(app,refreshUsage=false) }
         catch(cancel: kotlinx.coroutines.CancellationException) { throw cancel }
@@ -27,10 +27,10 @@ class DataManager(private val context: Context,private val database: UnscrollDat
             "date,package,label,duration_ms,estimated_openings\n"+dao.allUsage().joinToString("\n") { listOf(it.date,it.packageName,it.label,it.durationMs.toString(),it.openings.toString()).joinToString(",",transform=::escape) }
         } else {
             val p=preferences.values.first()
-            JSONObject().put("version",1).put("exportedAt",System.currentTimeMillis())
-                .put("preferences",JSONObject().put("theme",p.theme).put("dynamic",p.dynamic).put("black",p.trueBlack).put("goal",p.goalMinutes))
+            JSONObject().put("version",2).put("exportedAt",System.currentTimeMillis())
+                .put("preferences",JSONObject().put("theme",p.theme).put("dynamic",p.dynamic).put("black",p.trueBlack).put("goal",p.goalMinutes).put("focusApps",JSONArray(p.focusApps.toList())).put("limitReminders",p.limitReminders).put("focusReminder",p.focusReminder))
                 .put("usage",JSONArray().apply { dao.allUsage().forEach { put(JSONObject().put("date",it.date).put("package",it.packageName).put("label",it.label).put("duration",it.durationMs).put("openings",it.openings)) } })
-                .put("limits",JSONArray().apply { dao.allLimits().forEach { put(JSONObject().put("package",it.packageName).put("label",it.label).put("minutes",it.minutes).put("enabled",it.enabled)) } })
+                .put("limits",JSONArray().apply { dao.allLimits().forEach { put(JSONObject().put("package",it.packageName).put("label",it.label).put("minutes",it.minutes).put("enabled",it.enabled).put("mode",it.mode).put("members",it.members).put("days",it.days).put("startMinute",it.startMinute).put("endMinute",it.endMinute).put("usedMs",it.usedMs)) } })
                 .put("focus",JSONArray().apply { dao.allFocus().forEach { put(JSONObject().put("endedAt",it.endedAt).put("duration",it.durationMs).put("label",it.label).put("completed",it.completed)) } }).toString(2)
         }
         val output=context.contentResolver.openOutputStream(uri,"wt") ?: error("Could not open the selected file")
@@ -50,7 +50,8 @@ class DataManager(private val context: Context,private val database: UnscrollDat
         }
         require(bytes.size<=10*1024*1024) { "Backup exceeds 10 MB" }
         val root=JSONObject(bytes.toString(Charsets.UTF_8))
-        require(root.getInt("version")==1) { "Unsupported backup version" }
+        val version=root.getInt("version")
+        require(version in 1..2) { "Unsupported backup version" }
         fun text(o: JSONObject,key: String): String=o.getString(key).also { require(it.isNotBlank() && it.length<=512) { "Invalid $key" } }
         fun rows(key: String,max: Int): List<JSONObject> { val a=root.getJSONArray(key); require(a.length()<=max); return (0 until a.length()).map(a::getJSONObject) }
         val usage=rows("usage",100000).map { o ->
@@ -60,13 +61,22 @@ class DataManager(private val context: Context,private val database: UnscrollDat
             DailyUsageEntity(date,text(o,"package"),text(o,"label"),duration,openings)
         }
         require(usage.distinctBy { it.date to it.packageName }.size==usage.size)
-        val limits=rows("limits",1000).map { o -> val minutes=o.getInt("minutes"); require(minutes in 1..1440); LimitEntity(packageName=text(o,"package"),label=text(o,"label"),minutes=minutes,enabled=o.getBoolean("enabled")) }
+        val limits=rows("limits",1000).map { o ->
+            var rule=LimitEntity(packageName=text(o,"package"),label=text(o,"label"),minutes=o.getInt("minutes"),enabled=o.getBoolean("enabled"))
+            if(version==2) rule=rule.copy(mode=o.getString("mode"),members=o.getString("members"),days=o.getInt("days"),
+                startMinute=o.getInt("startMinute"),endMinute=o.getInt("endMinute"),usedMs=o.getLong("usedMs"),checkpointAt=System.currentTimeMillis())
+            rule.validate()
+            require(context.packageName !in rule.packages())
+            rule
+        }
         val restoredFocus=rows("focus",100000).map { o -> val duration=o.getLong("duration"); val ended=o.getLong("endedAt"); require(duration in 0..86_400_000 && ended>0); FocusEntity(endedAt=ended,durationMs=duration,label=text(o,"label"),completed=o.getBoolean("completed")) }
         val p=root.getJSONObject("preferences")
         val theme=p.getString("theme"); require(theme in setOf("system","light","dark"))
         val goal=p.getInt("goal"); require(goal in 30..480)
-        val restoredPreferences=Preferences(true,p.getBoolean("dynamic"),theme,p.getBoolean("black"),goal)
-        focus.editData {
+        val focusApps=if(version==2) p.getJSONArray("focusApps").let { a -> require(a.length()<=100); (0 until a.length()).map { a.getString(it).also { pkg -> require(validPackage(pkg) && pkg!=context.packageName) } }.toSet() } else emptySet()
+        val restoredPreferences=Preferences(true,p.getBoolean("dynamic"),theme,p.getBoolean("black"),goal,focusApps,
+            if(version==2) p.getBoolean("limitReminders") else false,if(version==2) p.getBoolean("focusReminder") else false)
+        editData {
         database.withTransaction {
             dao.clearUsage(); dao.clearLimits(); dao.clearFocus()
             dao.upsertUsage(usage); limits.forEach { dao.saveLimit(it) }; restoredFocus.forEach { dao.saveFocus(it) }
@@ -76,6 +86,9 @@ class DataManager(private val context: Context,private val database: UnscrollDat
         }
         changed()
     }
-    suspend fun reset()=withContext(Dispatchers.IO) { focus.editData { database.withTransaction { dao.clearUsage(); dao.clearLimits(); dao.clearFocus() }; preferences.clear() }; changed() }
-    suspend fun deleteHistory()=withContext(Dispatchers.IO) { focus.editData { database.withTransaction { dao.clearUsage(); dao.clearFocus() } }; changed() }
+    private suspend fun editData(action: suspend ()->Unit) {
+        if(ruleStore!=null) ruleStore.editData { focus.editData(action) } else focus.editData(action)
+    }
+    suspend fun reset()=withContext(Dispatchers.IO) { editData { database.withTransaction { dao.clearUsage(); dao.clearLimits(); dao.clearFocus() }; preferences.clear() }; changed() }
+    suspend fun deleteHistory()=withContext(Dispatchers.IO) { editData { database.withTransaction { dao.clearUsage(); dao.clearFocus() } }; changed() }
 }
