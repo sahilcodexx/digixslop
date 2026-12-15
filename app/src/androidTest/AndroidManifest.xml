@@ -1,4 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <instrumentation android:name="com.unscroll.app.OverlaySmokeTest" android:targetPackage="com.unscroll.app" />
     <instrumentation android:name="com.unscroll.app.FeatureSmokeTest" android:targetPackage="com.unscroll.app" />
+    <instrumentation android:name="com.unscroll.app.RestrictionSmokeTest" android:targetPackage="com.unscroll.app" />
 </manifest>
