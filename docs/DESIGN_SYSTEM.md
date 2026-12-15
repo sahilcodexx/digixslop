@@ -73,3 +73,16 @@ Existing Material 3 Expressive preview 1.5.0-alpha10 remains compatible with SDK
 
 - The tall Usage statistics panel fits its text and optional 56 dp chart. Remaining height belongs to the illustrated header, never blank padding inside the reading panel. Compact layouts keep their footer anchored with a supported RemoteViews text spacer.
 - Top apps shows up to three actual daily readings, app icons, refresh and All apps. A missing top-app cache asks for a refresh rather than showing a false empty day. App limits shows configured allowances, paused rules and missing usage/blocking access, with a setup/manage action. Both keep reading panels at their natural height, show two rows in smaller sizes and three from 320 dp high, and have a 260 dp minimum height.
+
+
+## Restriction and focus controls
+
+Limits starts with the installed-app list and a Set limit action on each row. Individual time dialogs identify the selected app, offer minute presets and default Reset daily to off. Saved limits are separate; shared allowances and schedules stay in the secondary menu. Dialog reading surfaces use the neutral surface container in both themes.
+
+The advanced editor's content order is:
+1. Selected apps and an optional group name.
+2. Daily reset, until changed, or scheduled hours.
+3. A shared minute allowance or weekday/start/end inputs.
+4. Save restriction, with validation beside the draft; failed saves retain edits.
+
+Use existing flat ContentPanel cards, ChoicePill controls, Material fields/chips/switches, shared app icons, bundled Manrope and semantic theme colors. App selection uses one searchable checkbox list with its confirmation action kept outside the scrolling rows. Focus app selection is saved between sessions and changes after the active session ends. Reminders are opt-in; denied notification access is shown beside the controls. App details reuse the existing bar chart with five hourly axis labels and explicit missing-history coverage.
