@@ -3,7 +3,7 @@ package com.unscroll.app.domain
 import java.time.*
 
 data class AppUsage(val packageName: String, val label: String, val durationMs: Long, val openings: Int)
-data class UsageSnapshot(val apps: List<AppUsage> = emptyList(), val hourly: List<Long> = List(24) { 0L }, val unlocks: Int = 0, val available: Boolean = false) {
+data class UsageSnapshot(val apps: List<AppUsage> = emptyList(), val hourly: List<Long> = List(24) { 0L }, val unlocks: Int = 0, val available: Boolean = false, val historyAvailable: Boolean = false) {
     val totalMs: Long get() = apps.sumOf { it.durationMs }
 }
 data class ForegroundEvent(val packageName: String, val at: Long, val resumed: Boolean)
@@ -32,7 +32,7 @@ object SessionAggregator {
     }
 }
 
-enum class RuleType { DAILY_TIME, OPENINGS, SCHEDULE, SESSION, DELAY, COOLDOWN, FOCUS }
+enum class RuleType { DAILY_TIME, OPENINGS, SCHEDULE, SESSION, DELAY, COOLDOWN, FOCUS, PERSISTENT }
 data class Schedule(val days: Set<DayOfWeek>, val start: LocalTime, val end: LocalTime) {
     fun contains(now: ZonedDateTime): Boolean {
         val time = now.toLocalTime()
@@ -41,7 +41,7 @@ data class Schedule(val days: Set<DayOfWeek>, val start: LocalTime, val end: Loc
     }
 }
 data class Rule(val id: Long, val packages: Set<String>, val type: RuleType, val threshold: Long = 0, val enabled: Boolean = true, val schedule: Schedule? = null, val allowsTemporary: Boolean = false)
-data class RuleContext(val packageName: String, val now: ZonedDateTime, val usedMs: Map<String, Long> = emptyMap(), val launches: Map<String, Int> = emptyMap(), val sessionMs: Long = 0, val sinceLastCloseMs: Long = Long.MAX_VALUE, val openingWaitMs: Long = 0, val focusActive: Boolean = false, val safePackages: Set<String> = emptySet(), val allowances: Map<Long, Instant> = emptyMap())
+data class RuleContext(val packageName: String, val now: ZonedDateTime, val usedMs: Map<String, Long> = emptyMap(), val launches: Map<String, Int> = emptyMap(), val sessionMs: Long = 0, val sinceLastCloseMs: Long = Long.MAX_VALUE, val openingWaitMs: Long = 0, val focusActive: Boolean = false, val safePackages: Set<String> = emptySet(), val allowances: Map<Long, Instant> = emptyMap(), val persistentMs: Map<Long,Long> = emptyMap())
 data class BlockDecision(val ruleId: Long, val reason: String)
 object RuleEngine {
     fun evaluate(rules: List<Rule>, c: RuleContext): BlockDecision? {
@@ -51,6 +51,7 @@ object RuleEngine {
             if (!rule.enabled || c.packageName !in rule.packages) return@firstNotNullOfOrNull null
             if (rule.allowsTemporary && c.allowances[rule.id]?.isAfter(c.now.toInstant()) == true) return@firstNotNullOfOrNull null
             val blocked = when (rule.type) {
+                RuleType.PERSISTENT -> (c.persistentMs[rule.id] ?: 0) >= rule.threshold
                 RuleType.DAILY_TIME -> rule.packages.sumOf { c.usedMs[it] ?: 0 } >= rule.threshold
                 RuleType.OPENINGS -> rule.packages.sumOf { c.launches[it] ?: 0 } >= rule.threshold
                 RuleType.SCHEDULE -> rule.schedule?.contains(c.now) == true
@@ -60,6 +61,7 @@ object RuleEngine {
                 RuleType.FOCUS -> c.focusActive
             }
             if (blocked) BlockDecision(rule.id, when (rule.type) {
+                RuleType.PERSISTENT -> "Your allowance is complete. Add time in Limits to use this app again."
                 RuleType.DAILY_TIME -> "Your daily time budget is complete."
                 RuleType.OPENINGS -> "Your opening budget is complete."
                 RuleType.SCHEDULE -> "This is your protected time."
@@ -80,4 +82,15 @@ data class FocusClock(val remainingMs: Long, val anchorElapsedMs: Long, val boot
 fun durationLabel(ms: Long): String {
     val minutes = ms.coerceAtLeast(0) / 60_000
     return if (minutes >= 60) "${minutes / 60}h ${minutes % 60}m" else "${minutes}m"
+}
+
+fun Schedule.nextBoundary(now: ZonedDateTime): Long = (-1L..8L).flatMap { offset ->
+    val day=now.toLocalDate().plusDays(offset)
+    if(day.dayOfWeek !in days) emptyList() else listOf(
+        day.atTime(start).atZone(now.zone),day.plusDays(if(start<end) 0 else 1).atTime(end).atZone(now.zone))
+}.filter { it.toInstant()>now.toInstant() }.minOfOrNull { Duration.between(now,it).toMillis() } ?: Long.MAX_VALUE
+
+fun accumulatedUsage(previous: Long,increment: Long): Long {
+    require(previous>=0 && increment>=0)
+    return if(Long.MAX_VALUE-previous<increment) Long.MAX_VALUE else previous+increment
 }

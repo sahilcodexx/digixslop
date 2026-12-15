@@ -14,21 +14,27 @@ import kotlinx.coroutines.ensureActive
 class UsageDataSource(private val context: Context) {
     private val labels=java.util.concurrent.ConcurrentHashMap<String,String>()
     fun hasAccess(): Boolean = context.getSystemService(AppOpsManager::class.java).checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName) == AppOpsManager.MODE_ALLOWED
-    suspend fun read(date: LocalDate): UsageSnapshot = withContext(Dispatchers.IO) {
-        if (!hasAccess()) return@withContext UsageSnapshot()
-        val zone = ZoneId.systemDefault()
-        val start = date.atStartOfDay(zone).toInstant().toEpochMilli()
-        val end = minOf(date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli(), System.currentTimeMillis())
+    suspend fun read(date: LocalDate,onlyPackage: String?=null): UsageSnapshot {
+        val zone=ZoneId.systemDefault()
+        return readInterval(date.atStartOfDay(zone).toInstant().toEpochMilli(),
+            minOf(date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli(),System.currentTimeMillis()),onlyPackage)
+    }
+    suspend fun readInterval(start: Long,end: Long,onlyPackage: String?=null): UsageSnapshot = withContext(Dispatchers.IO) {
+        require(start>=0 && end>=0)
+        if(!hasAccess()) return@withContext UsageSnapshot()
+        val zone=ZoneId.systemDefault()
         if (end <= start) return@withContext UsageSnapshot(available = true)
         val manager = context.getSystemService(UsageStatsManager::class.java)
         val events = manager.queryEvents(start - 86_400_000, end)
         val foreground = mutableListOf<ForegroundEvent>()
         val openings = mutableMapOf<String, Int>()
         var unlocks = 0
+        var hasHistory=false
         val event = UsageEvents.Event()
         while (events.hasNextEvent()) {
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
             events.getNextEvent(event)
+            if(event.timeStamp>=start) hasHistory=true
             val pkg = event.packageName ?: ""
             when (event.eventType) {
                 UsageEvents.Event.ACTIVITY_RESUMED -> {
@@ -40,7 +46,7 @@ class UsageDataSource(private val context: Context) {
                 UsageEvents.Event.KEYGUARD_HIDDEN -> if (event.timeStamp >= start) unlocks++
             }
         }
-        val sessions = SessionAggregator.sessions(foreground, start, end).filter { it.packageName != context.packageName }
+        val sessions = SessionAggregator.sessions(foreground, start, end).filter { it.packageName != context.packageName && (onlyPackage==null || it.packageName==onlyPackage) }
         val hourly = MutableList(24) { 0L }
         sessions.forEach { s ->
             var cursor = s.start
@@ -55,6 +61,6 @@ class UsageDataSource(private val context: Context) {
             val label = labels.getOrPut(pkg) { runCatching { context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg.substringAfterLast('.')) }
             AppUsage(pkg, label, ss.sumOf { it.end - it.start }, openings[pkg] ?: 0)
         }.sortedByDescending { it.durationMs }
-        UsageSnapshot(apps, hourly, unlocks, true)
+        UsageSnapshot(apps, hourly, unlocks, true,hasHistory)
     }
 }
