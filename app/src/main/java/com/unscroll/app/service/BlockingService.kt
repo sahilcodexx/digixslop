@@ -2,12 +2,16 @@ package com.unscroll.app.service
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
+import android.content.Context
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
+import android.os.Build
 import android.graphics.PixelFormat
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import com.unscroll.app.UnscrollApplication
 import com.unscroll.app.domain.*
-import com.unscroll.app.data.Preferences
+import com.unscroll.app.data.*
 import com.unscroll.app.ui.BlockedScreen
 import com.unscroll.app.ui.UnscrollTheme
 import androidx.compose.ui.platform.ComposeView
@@ -21,34 +25,41 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import kotlinx.coroutines.*
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.*
 import java.time.ZonedDateTime
 
 /** Observes package transitions only. No node traversal or content retrieval. */
 class BlockingService : AccessibilityService() {
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
     private val app get()=application as UnscrollApplication
-    private var rules=emptyList<Rule>()
     private var activePackage: String?=null
     private var check: Job?=null
     private var overlay: ComposeView?=null
+    private var overlayReason: String?=null
     private var overlayOwner: OverlayOwner?=null
     private val windows get()=getSystemService(WindowManager::class.java)
-    private val safePackages by lazy {
-        val home=packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),0)?.activityInfo?.packageName
-        val dial=packageManager.resolveActivity(Intent(Intent.ACTION_DIAL),0)?.activityInfo?.packageName
-        val settings=listOf(android.provider.Settings.ACTION_SETTINGS,android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS,android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS).mapNotNull { action -> packageManager.resolveActivity(Intent(action),0)?.activityInfo?.packageName }
-        val keyboards=(getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).inputMethodList.map { it.packageName }
-        setOfNotNull(packageName,"com.android.settings","com.android.systemui",home,dial,"com.android.phone","com.android.emergency")+keyboards+settings
+    private val safePackages by lazy { protectedPackages(this) }
+    private var watchingClock=false
+    private val clockChanges=object : BroadcastReceiver() {
+        override fun onReceive(context: Context,intent: Intent) { activePackage?.let { evaluate(it) } }
     }
     override fun onServiceConnected() {
+        if(!watchingClock) {
+            val filter=IntentFilter().apply {
+                addAction(Intent.ACTION_TIME_CHANGED); addAction(Intent.ACTION_TIMEZONE_CHANGED)
+                addAction(Intent.ACTION_DATE_CHANGED); addAction(Intent.ACTION_SCREEN_ON)
+            }
+            if(Build.VERSION.SDK_INT>=33) registerReceiver(clockChanges,filter,Context.RECEIVER_NOT_EXPORTED) else registerReceiver(clockChanges,filter)
+            watchingClock=true
+        }
         scope.launch {
-            app.database.dao().limits().collectLatest { limits ->
-                rules=limits.map { Rule(it.id,setOf(it.packageName),RuleType.DAILY_TIME,it.minutes*60_000L,it.enabled) }
+            combine(app.database.dao().limits().map { rows -> rows.map { it.copy(usedMs=0,checkpointAt=0) } }.distinctUntilChanged(),
+                app.preferences.focus,app.preferences.values) { _,_,_ -> Unit }.collectLatest {
                 activePackage?.let { evaluate(it) }
             }
         }
     }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if(event?.eventType!=AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg=event.packageName?.toString() ?: return
@@ -62,31 +73,52 @@ class BlockingService : AccessibilityService() {
     private fun evaluate(pkg: String) {
         check?.cancel()
         check=scope.launch {
-            if(pkg in safePackages || rules.none { it.enabled && pkg in it.packages } || !app.usage.hasAccess()) { removeOverlay(); return@launch }
             try {
-                val snapshot=app.usage.read(java.time.LocalDate.now())
+                if(pkg in safePackages) { app.limits.setBlockedPackage(null); removeOverlay(); return@launch }
+                val limits=app.limits.checkpoint().filter { it.enabled && pkg in it.packages() }
+                val preferences=app.preferences.values.first()
+                val clock=app.preferences.focus.first()
+                val focusActive=clock.running && clock.bootId==app.boot && clock.remaining(android.os.SystemClock.elapsedRealtime(),app.boot)>0
+                val focusBlocked=focusActive && pkg in preferences.focusApps
+                if(limits.isEmpty() && !focusBlocked) { app.limits.setBlockedPackage(null); removeOverlay(); return@launch }
+                val snapshot=if(limits.any { it.mode=="DAILY" }) app.usage.read(java.time.LocalDate.now()) else UsageSnapshot()
                 if(activePackage!=pkg) return@launch
-                val decision=RuleEngine.evaluate(rules,RuleContext(pkg,ZonedDateTime.now(),snapshot.apps.associate { it.packageName to it.durationMs },safePackages=safePackages))
-                if(decision!=null) {
-                    showOverlay(pkg,decision.reason)
-                    val midnight=java.time.LocalDate.now().plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()-System.currentTimeMillis()
-                    delay(midnight.coerceAtLeast(1000))
-                    if(activePackage==pkg) evaluate(pkg)
-                } else {
-                    removeOverlay()
-                    val used=snapshot.apps.firstOrNull { it.packageName==pkg }?.durationMs ?: 0L
-                    val wait=rules.filter { it.enabled && pkg in it.packages }.minOfOrNull { it.threshold-used } ?: return@launch
-                    val midnight=java.time.LocalDate.now().plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()-System.currentTimeMillis()
-                    // One wake-up at the next boundary, rather than continuous foreground polling.
-                    delay(minOf(wait,midnight).coerceAtLeast(1000))
-                    if(activePackage==pkg) evaluate(pkg)
+                val now=ZonedDateTime.now()
+                val usage=snapshot.apps.associate { it.packageName to it.durationMs }
+                val rules=limits.filter { it.mode!="DAILY" || snapshot.available }.map { it.toRule() }+
+                    if(focusBlocked) listOf(Rule(Long.MIN_VALUE,preferences.focusApps,RuleType.FOCUS)) else emptyList()
+                val decision=RuleEngine.evaluate(rules,RuleContext(pkg,now,usage,focusActive=focusActive,
+                    safePackages=safePackages,persistentMs=limits.associate { it.id to it.usedMs }))
+                app.limits.setBlockedPackage(if(decision!=null) pkg else null)
+                if(decision!=null) showOverlay(pkg,decision.reason,if(decision.ruleId==Long.MIN_VALUE) "Focus" else "Limits") else removeOverlay()
+                val midnight=java.time.Duration.between(now,now.toLocalDate().plusDays(1).atStartOfDay(now.zone)).toMillis()
+                var wait=midnight
+                if(focusBlocked) wait=minOf(wait,clock.remaining(android.os.SystemClock.elapsedRealtime(),app.boot))
+                limits.forEach { rule ->
+                    if(rule.mode=="SCHEDULE") wait=minOf(wait,rule.schedule().nextBoundary(now))
+                    else if(rule.mode=="PERSISTENT" || snapshot.available) {
+                        val used=if(rule.mode=="PERSISTENT") rule.usedMs else rule.packages().sumOf { usage[it] ?: 0 }
+                        val remaining=rule.minutes*60_000L-used
+                        if(remaining>0) {
+                            wait=minOf(wait,remaining)
+                            if(rule.mode=="PERSISTENT") wait=minOf(wait,60_000L)
+                            if(preferences.limitReminders) {
+                                val lead=reminderLead(rule.minutes*60_000L)
+                                if(remaining<=lead) Reminders.budget(app,rule,remaining)
+                                else wait=minOf(wait,remaining-lead)
+                            }
+                        }
+                    }
                 }
+                delay(wait.coerceAtLeast(1000))
+                if(activePackage==pkg) evaluate(pkg)
             } catch(cancel: CancellationException) { throw cancel }
-            catch (_: Exception) { removeOverlay() }
+            catch (error: Exception) { android.util.Log.e("Unscroll","Restriction evaluation failed",error); removeOverlay() }
         }
     }
-    private fun showOverlay(pkg: String,reason: String) {
-        if(overlay!=null) return
+    private fun showOverlay(pkg: String,reason: String,destination: String) {
+        if(overlay!=null && overlayReason==reason) return
+        removeOverlay()
         val label=runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg,0)).toString() }.getOrDefault("This app")
         val owner=OverlayOwner()
         val layout=ComposeView(this).apply {
@@ -97,18 +129,19 @@ class BlockingService : AccessibilityService() {
                 UnscrollTheme(preferences) {
                     BlockedScreen(label,reason,
                         home={ performGlobalAction(GLOBAL_ACTION_HOME); removeOverlay(); activePackage=null },
-                        limits={ removeOverlay(); activePackage=null; startActivity(Intent(this@BlockingService,com.unscroll.app.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra(com.unscroll.app.MainActivity.EXTRA_DESTINATION,"Limits")) })
+                        limits={ removeOverlay(); activePackage=null; startActivity(Intent(this@BlockingService,com.unscroll.app.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra(com.unscroll.app.MainActivity.EXTRA_DESTINATION,destination)) },
+                        manageLabel=if(destination=="Focus") "Manage focus" else "Manage limits",packageName=pkg)
                 }
             }
         }
         val params=WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT,WindowManager.LayoutParams.MATCH_PARENT,WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.TRANSLUCENT)
-        runCatching { windows.addView(layout,params); overlay=layout; overlayOwner=owner }
-            .onFailure { layout.disposeComposition(); owner.destroy() }
+        runCatching { windows.addView(layout,params); overlay=layout; overlayOwner=owner; overlayReason=reason }
+            .onFailure { android.util.Log.e("Unscroll","Restriction window failed",it); layout.disposeComposition(); owner.destroy() }
     }
     private fun removeOverlay() {
         overlay?.let { it.disposeComposition(); runCatching { windows.removeView(it) } }
         overlayOwner?.destroy()
-        overlay=null; overlayOwner=null
+        overlay=null; overlayOwner=null; overlayReason=null
     }
     internal class OverlayOwner : LifecycleOwner, SavedStateRegistryOwner {
         override val lifecycle=LifecycleRegistry(this)
@@ -121,6 +154,14 @@ class BlockingService : AccessibilityService() {
         }
         fun destroy() { lifecycle.currentState=Lifecycle.State.DESTROYED }
     }
-    override fun onInterrupt() { check?.cancel(); removeOverlay() }
-    override fun onDestroy() { scope.cancel(); removeOverlay(); super.onDestroy() }
+    override fun onInterrupt() { check?.cancel(); removeOverlay(); app.scope.launch { app.limits.setBlockedPackage(null) } }
+    override fun onDestroy() { if(watchingClock) unregisterReceiver(clockChanges); scope.cancel(); removeOverlay(); app.scope.launch { app.limits.setBlockedPackage(null) }; super.onDestroy() }
 }
+
+fun protectedPackages(context: Context): Set<String> = with(context) {
+        val home=packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),0)?.activityInfo?.packageName
+        val dial=packageManager.resolveActivity(Intent(Intent.ACTION_DIAL),0)?.activityInfo?.packageName
+        val settings=listOf(android.provider.Settings.ACTION_SETTINGS,android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS,android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS).mapNotNull { action -> packageManager.resolveActivity(Intent(action),0)?.activityInfo?.packageName }
+        val keyboards=(getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).enabledInputMethodList.map { it.packageName }
+        setOfNotNull(packageName,"com.android.settings","com.android.systemui",home,dial,"com.android.phone","com.android.emergency")+keyboards+settings
+    }

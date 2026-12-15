@@ -1,32 +1,32 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 package com.unscroll.app.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
-import com.unscroll.app.R
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
-@Composable internal fun BlockedScreen(label: String, reason: String, home: () -> Unit, limits: () -> Unit) {
-    Surface(Modifier.fillMaxSize()) {
-        ScreenColumn {
-            Spacer(Modifier.height(48.dp))
-            Icon(Icons.Rounded.CheckCircle,null,Modifier.size(64.dp).align(Alignment.CenterHorizontally),tint=MaterialTheme.colorScheme.primary)
-            Text("Your time is yours again",style=MaterialTheme.typography.headlineLarge)
-            Card(elevation=flatCardElevation(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.secondaryContainer)) {
-                Column(Modifier.fillMaxWidth().padding(24.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                    Text(label,style=MaterialTheme.typography.titleLarge)
-                    Text(reason,style=MaterialTheme.typography.bodyLarge)
-                    Text("Your allowance resets at midnight.",style=MaterialTheme.typography.bodyMedium)
+@Composable internal fun BlockedScreen(label: String,reason: String,home: ()->Unit,limits: ()->Unit,
+    manageLabel: String="Manage limits",packageName: String?=null) {
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha=.32f)).padding(24.dp),contentAlignment=Alignment.Center) {
+        Surface(shape=MaterialTheme.shapes.extraLarge,color=MaterialTheme.colorScheme.surfaceContainer,
+            modifier=Modifier.widthIn(max=320.dp).fillMaxWidth()) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                    if(packageName!=null) AppIcon(packageName,label,grayscale=true)
+                    Text("$label is locked",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
+                }
+                Text(reason,style=MaterialTheme.typography.bodyLarge)
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp,Alignment.End),verticalAlignment=Alignment.CenterVertically) {
+                    TextButton(onClick=limits) { Text(manageLabel) }
+                    Button(onClick=home) { Text("Go home") }
                 }
             }
-            Button(elevation=null,shapes=ButtonDefaults.shapes(),onClick=home,modifier=Modifier.fillMaxWidth().heightIn(min=56.dp)) { Text(stringResource(R.string.return_to_day)) }
-            TextButton(shapes=ButtonDefaults.shapes(),onClick=limits,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) { Text(stringResource(R.string.manage_limits)) }
         }
     }
 }
