@@ -41,9 +41,10 @@ class BlockingService : AccessibilityService() {
     private val safePackages by lazy { protectedPackages(this) }
     private var watchingClock=false
     private val clockChanges=object : BroadcastReceiver() {
-        override fun onReceive(context: Context,intent: Intent) { activePackage?.let { evaluate(it) } }
+        override fun onReceive(context: Context,intent: Intent) { app.launcherRestrictions.refresh(); activePackage?.let { evaluate(it) } }
     }
     override fun onServiceConnected() {
+        app.launcherRestrictions.refresh()
         if(!watchingClock) {
             val filter=IntentFilter().apply {
                 addAction(Intent.ACTION_TIME_CHANGED); addAction(Intent.ACTION_TIMEZONE_CHANGED)
@@ -67,6 +68,7 @@ class BlockingService : AccessibilityService() {
         if(pkg==packageName && overlay!=null) return
         if(pkg==activePackage) return
         activePackage=pkg
+        app.launcherRestrictions.refresh()
         removeOverlay()
         evaluate(pkg)
     }
@@ -76,6 +78,7 @@ class BlockingService : AccessibilityService() {
             try {
                 if(pkg in safePackages) { app.limits.setBlockedPackage(null); removeOverlay(); return@launch }
                 val limits=app.limits.checkpoint().filter { it.enabled && pkg in it.packages() }
+                app.launcherRestrictions.refresh()
                 val preferences=app.preferences.values.first()
                 val clock=app.preferences.focus.first()
                 val focusActive=clock.running && clock.bootId==app.boot && clock.remaining(android.os.SystemClock.elapsedRealtime(),app.boot)>0

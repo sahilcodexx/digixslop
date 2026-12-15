@@ -19,6 +19,7 @@ class UnscrollApplication : Application() {
     val preferences by lazy { PreferenceStore(this) }
     val usage by lazy { UsageDataSource(this) }
     val limits by lazy { LimitStore(database.dao(),{ from,to -> usage.readInterval(from,to) }) }
+    val launcherRestrictions by lazy { com.unscroll.app.service.LauncherRestrictions(this) }
     val boot: Int get()=Settings.Global.getInt(contentResolver,Settings.Global.BOOT_COUNT,0)
     val focus by lazy { FocusController(preferences,database.dao(),SystemClock::elapsedRealtime,{boot},System::currentTimeMillis,{ com.unscroll.app.service.Reminders.focus(this) }) }
 
@@ -29,6 +30,7 @@ class UnscrollApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        launcherRestrictions.start()
         scope.launch {
             preferences.focus.collectLatest {
                 focus.reconcile()

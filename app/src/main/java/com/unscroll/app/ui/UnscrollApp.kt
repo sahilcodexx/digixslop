@@ -461,6 +461,7 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
             Text("Optional. Set it up from Limits after reviewing the disclosure.",style=MaterialTheme.typography.bodyMedium)
             Text("To turn it off, open Android Settings → Accessibility → Unscroll app blocking. Unscroll and system settings stay accessible.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        LauncherRestrictionSettings()
     }
 }
 @Composable private fun PrivacyScreen() { ScreenColumn {
