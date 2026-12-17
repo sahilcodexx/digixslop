@@ -1,6 +1,8 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 package com.unscroll.app.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.animation.*
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -27,7 +29,12 @@ internal fun matchesAppSearch(app: AppUsage,query: String): Boolean {
     val keyboard=LocalSoftwareKeyboardController.current
     TextField(value=value,onValueChange=change,placeholder={Text("Search apps")},
         leadingIcon={Icon(Icons.Rounded.Search,null)},
-        trailingIcon={if(value.isNotEmpty()) IconButton(onClick={change("")}) { Icon(Icons.Rounded.Close,"Clear search") }},
+        trailingIcon={Box(Modifier.size(48.dp),contentAlignment=androidx.compose.ui.Alignment.Center) {
+            val effects=MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+            AnimatedVisibility(value.isNotEmpty(),enter=fadeIn(effects),exit=fadeOut(effects)) {
+                IconButton(onClick={change("")}) { Icon(Icons.Rounded.Close,"Clear search") }
+            }
+        }},
         singleLine=true,keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),
         keyboardActions=KeyboardActions(onSearch={keyboard?.hide();focus.clearFocus()}),
         colors=flatTextFieldColors(),shape=MaterialTheme.shapes.large,

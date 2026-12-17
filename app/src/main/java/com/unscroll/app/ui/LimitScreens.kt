@@ -119,7 +119,7 @@ internal fun individualAppLimit(rules: List<LimitEntity>,packageName: String): L
             if(rules.isEmpty()) item { Text("No limits yet. Choose an app from Apps to get started.") }
             item { Text("Your limits",style=MaterialTheme.typography.titleLarge) }
             items(rules,key={"rule_${it.id}"}) { rule ->
-                ContentPanel {
+                ContentPanel(modifier=Modifier.animateItem(fadeInSpec=AppMotion.fastEffectsSpec(),placementSpec=AppMotion.defaultSpatialSpec(),fadeOutSpec=AppMotion.fastEffectsSpec())) {
                     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                         AppIcon(rule.packageName,rule.label,grayscale=restrictedApp(rule.packageName,listOf(rule),usage))
                         Column(Modifier.weight(1f)) {
@@ -147,7 +147,7 @@ internal fun individualAppLimit(rules: List<LimitEntity>,packageName: String): L
         items(filtered,key={"app_${it.packageName}"}) { app ->
             val existing=individualAppLimit(rules,app.packageName)
             val blocked=restrictedApp(app.packageName,rules,usage)
-            Surface(color=MaterialTheme.colorScheme.surfaceContainer,shape=MaterialTheme.shapes.large) {
+            Surface(modifier=Modifier.animateItem(fadeInSpec=AppMotion.fastEffectsSpec(),placementSpec=AppMotion.defaultSpatialSpec(),fadeOutSpec=AppMotion.fastEffectsSpec()),color=MaterialTheme.colorScheme.surfaceContainer,shape=MaterialTheme.shapes.large) {
                 Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                     AppIcon(app.packageName,app.label,grayscale=blocked)
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
