@@ -6,6 +6,8 @@ import android.net.Uri
 import android.os.SystemClock
 import android.provider.Settings
 import androidx.compose.animation.*
+import androidx.compose.animation.core.updateTransition
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
@@ -187,25 +189,38 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
 
 @Composable private fun NavigationDock(route: String,onNavigate: (String)->Unit) {
     val selectedIndex=destinations.indexOfFirst { it.route==route }.coerceAtLeast(0)
-    val target=with(LocalDensity.current) { (selectedIndex*58).dp.toPx() }
-    val position=androidx.compose.animation.core.animateFloatAsState(target,
-        MaterialTheme.motionScheme.fastSpatialSpec(),label="Navigation indicator")
+    val density=LocalDensity.current
+    val spatial=MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+    val effects=MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    val colorEffects=MaterialTheme.motionScheme.fastEffectsSpec<Color>()
+    val selection=updateTransition(selectedIndex,label="Dock selection")
+    val position=selection.animateFloat(transitionSpec={ spatial },label="Dock position") { index ->
+        with(density) { (index*58).dp.toPx() }
+    }
     Surface(shape=CircleShape,color=Color(0xFF201B23),tonalElevation=0.dp,shadowElevation=0.dp) {
         Box(Modifier.padding(6.dp)) {
             Surface(shape=CircleShape,color=MaterialTheme.colorScheme.primaryContainer,
                 modifier=Modifier.size(52.dp).graphicsLayer { translationX=position.value }) {}
             Row(Modifier.selectableGroup(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                destinations.forEach { destination ->
+                destinations.forEachIndexed { index,destination ->
                     val selected=destination.route==route
                     val source=remember(destination.route) { MutableInteractionSource() }
                     val scale=pressScale(source)
+                    val selectedInk=MaterialTheme.colorScheme.onPrimaryContainer
+                    val ink by selection.animateColor(transitionSpec={ colorEffects },label="Dock ink $index") {
+                        if(it==index) selectedInk else Color(0xFFD6CEDD)
+                    }
                     Surface(selected=selected,interactionSource=source,onClick={onNavigate(destination.route)},
                         modifier=Modifier.size(52.dp).graphicsLayer { scaleX=scale.value; scaleY=scale.value }
                             .semantics { role=Role.Tab; contentDescription=destination.route },
                         shape=CircleShape,color=Color.Transparent,
-                        contentColor=if(selected) MaterialTheme.colorScheme.onPrimaryContainer else Color(0xFFD6CEDD)) {
+                        contentColor=ink) {
                         Box(contentAlignment=Alignment.Center) {
-                            Icon(if(selected) destination.selectedIcon else destination.icon,null,Modifier.size(24.dp))
+                            selection.AnimatedContent(contentKey={it==index},transitionSpec={
+                                fadeIn(effects).togetherWith(fadeOut(effects))
+                            }) { current ->
+                                Icon(if(current==index) destination.selectedIcon else destination.icon,null,Modifier.size(24.dp))
+                            }
                         }
                     }
                 }
@@ -337,7 +352,7 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
         AppSearchField(query,{query=it})
         val filtered=apps.filter { matchesAppSearch(it,query) }
         if(filtered.isEmpty()) EmptyState(if(query.isBlank()) "No usage yet" else "No matching apps",if(query.isBlank()) "App activity appears here after usage access is connected." else "Try another app name.")
-        LazyColumn(Modifier.clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainer)) { items(filtered,key={it.packageName}) { AppRow(it) } }
+        LazyColumn(Modifier.clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainer)) { items(filtered,key={it.packageName}) { Box(Modifier.animateItem(fadeInSpec=AppMotion.fastEffectsSpec(),placementSpec=AppMotion.defaultSpatialSpec(),fadeOutSpec=AppMotion.fastEffectsSpec())) { AppRow(it) } } }
     }
 }
 
@@ -360,14 +375,23 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
                     Text(if(active) "One thing at a time." else "A little time for you.",style=MaterialTheme.typography.headlineMedium)
                     Text(if(active) if(clock.running) "Focusing" else "Paused" else "Choose your quiet time",style=MaterialTheme.typography.bodyMedium)
                 }
-                Flower(Modifier.size(76.dp,88.dp))
+                Flower(Modifier.size(76.dp,88.dp),active=active && clock.running)
             }
-            if(active) {
+            val focusEffects=MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+            AnimatedContent(active,transitionSpec={
+                fadeIn(focusEffects).togetherWith(fadeOut(focusEffects)).using(null)
+            },label="Focus session state") { sessionActive ->
+            Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+            if(sessionActive) {
                 Text("%02d:%02d".format(remaining/60_000,(remaining/1000)%60),style=MaterialTheme.typography.displayLarge,
                     modifier=Modifier.fillMaxWidth().padding(vertical=24.dp),textAlign=TextAlign.Center)
                 Button(colors=cardButtonColors(),elevation=null,shapes=ButtonDefaults.shapes(),onClick=model::toggleFocus,modifier=Modifier.fillMaxWidth().heightIn(min=56.dp)) {
-                    Icon(if(clock.running) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,null)
-                    Spacer(Modifier.width(8.dp)); Text(if(clock.running) "Pause session" else "Resume session")
+                    AnimatedContent(clock.running,transitionSpec={fadeIn(focusEffects).togetherWith(fadeOut(focusEffects))},label="Focus action") { running ->
+                        Row(verticalAlignment=Alignment.CenterVertically) {
+                            Icon(if(running) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,null)
+                            Spacer(Modifier.width(8.dp)); Text(if(running) "Pause session" else "Resume session")
+                        }
+                    }
                 }
                 TextButton(colors=ButtonDefaults.textButtonColors(contentColor=LocalContentColor.current),onClick={model.finishFocus(false)},modifier=Modifier.align(Alignment.CenterHorizontally)) { Text("End session") }
             } else {
@@ -380,6 +404,8 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
                 Button(colors=cardButtonColors(),elevation=null,shapes=ButtonDefaults.shapes(),onClick={model.startFocus(minutes)},modifier=Modifier.fillMaxWidth().heightIn(min=56.dp)) {
                     Icon(Icons.Rounded.PlayArrow,null); Spacer(Modifier.width(8.dp)); Text("Begin focus")
                 }
+            }
+            }
             }
         }
         preferences?.let { p ->
