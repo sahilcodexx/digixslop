@@ -9,7 +9,9 @@ import androidx.compose.material.icons.rounded.NorthEast
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.Alignment
@@ -34,6 +36,7 @@ import androidx.compose.ui.unit.dp
 @Composable internal fun GoalHero(goal: String, onClick: () -> Unit) {
     val source=remember { MutableInteractionSource() }
     val scale=pressScale(source)
+    val pressed by source.collectIsPressedAsState()
     Card(elevation=flatCardElevation(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.tertiaryContainer),shape=MaterialTheme.shapes.extraLarge) {
         Column(Modifier.fillMaxWidth().padding(20.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
@@ -42,7 +45,7 @@ import androidx.compose.ui.unit.dp
                     Text("Less scrolling.\nMore living.",style=MaterialTheme.typography.headlineMedium)
                     Text("$goal daily goal",style=MaterialTheme.typography.bodyMedium)
                 }
-                Buddy(Modifier.width(104.dp).height(156.dp).padding(4.dp),Color(0xFF30B4DB))
+                Buddy(Modifier.width(104.dp).height(156.dp).padding(4.dp),Color(0xFF30B4DB),active=pressed)
             }
             Surface(onClick=onClick,interactionSource=source,
                 modifier=Modifier.graphicsLayer { scaleX=scale.value; scaleY=scale.value },
@@ -59,6 +62,7 @@ import androidx.compose.ui.unit.dp
 @Composable internal fun ActionTile(title: String, detail: String, color: Color, onClick: () -> Unit, modifier: Modifier=Modifier, flower: Boolean=false) {
     val source=remember { MutableInteractionSource() }
     val scale=pressScale(source)
+    val pressed by source.collectIsPressedAsState()
     Card(elevation=flatCardElevation(),onClick=onClick,interactionSource=source,
         modifier=modifier.graphicsLayer { scaleX=scale.value; scaleY=scale.value },
         shape=MaterialTheme.shapes.large,colors=CardDefaults.cardColors(containerColor=color,contentColor=featureContentColor(MaterialTheme.colorScheme,color))) {
@@ -66,8 +70,8 @@ import androidx.compose.ui.unit.dp
             Text(title,style=MaterialTheme.typography.titleMedium)
             Row(Modifier.fillMaxWidth().height(94.dp),verticalAlignment=Alignment.Bottom,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.weight(1f)) {
-                    if(flower) Flower(Modifier.widthIn(max=80.dp).fillMaxWidth().height(94.dp))
-                    else Buddy(Modifier.widthIn(max=72.dp).fillMaxWidth().height(94.dp),LocalContentColor.current.copy(alpha=.20f))
+                    if(flower) Flower(Modifier.widthIn(max=80.dp).fillMaxWidth().height(94.dp),active=pressed)
+                    else Buddy(Modifier.widthIn(max=72.dp).fillMaxWidth().height(94.dp),LocalContentColor.current.copy(alpha=.20f),active=pressed)
                 }
                 ArrowMark()
             }
@@ -77,11 +81,11 @@ import androidx.compose.ui.unit.dp
 }
 
 /** Small vector mascot: decorative, follows the card palette, and never holds UI text. */
-@Composable internal fun Buddy(modifier: Modifier=Modifier, color: Color=MaterialTheme.colorScheme.primaryContainer) {
+@Composable internal fun Buddy(modifier: Modifier=Modifier, color: Color=MaterialTheme.colorScheme.primaryContainer,active: Boolean=false) {
     val ink=LocalContentColor.current
     val tilt=remember { Animatable(-4f) }
     val settle=AppMotion.release
-    LaunchedEffect(Unit) { tilt.animateTo(0f,settle) }
+    LaunchedEffect(active) { tilt.animateTo(if(active) -7f else 0f,settle) }
     Canvas(modifier.graphicsLayer { rotationZ=tilt.value; transformOrigin=TransformOrigin(.5f,.85f) }) { drawBuddy(color,ink) }
 }
 
@@ -132,10 +136,11 @@ internal fun DrawScope.drawBuddy(color: Color,ink: Color) {
     }
 }
 
-@Composable internal fun Flower(modifier: Modifier) {
+@Composable internal fun Flower(modifier: Modifier,active: Boolean=false) {
+    val tilt=animateFloatAsState(if(active) 8f else 0f,MaterialTheme.motionScheme.slowSpatialSpec(),label="Flower response")
     val ink=LocalContentColor.current.copy(alpha=.45f)
     val paper=MaterialTheme.colorScheme.secondaryContainer
-    Canvas(modifier) { drawFlower(ink,paper) }
+    Canvas(modifier.graphicsLayer { rotationZ=tilt.value }) { drawFlower(ink,paper) }
 }
 
 internal fun DrawScope.drawFlower(ink: Color,paper: Color) {

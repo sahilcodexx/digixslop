@@ -37,7 +37,7 @@ internal val LocalContentBottomPadding = staticCompositionLocalOf { 24.dp }
     color: Color=MaterialTheme.colorScheme.surfaceContainer,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Surface(modifier=modifier.fillMaxWidth(),color=color,shape=MaterialTheme.shapes.large,tonalElevation=0.dp,shadowElevation=0.dp) {
+    Surface(modifier=modifier.fillMaxWidth().animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec()),color=color,shape=MaterialTheme.shapes.large,tonalElevation=0.dp,shadowElevation=0.dp) {
         Column(Modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(16.dp),content=content)
     }
 }
