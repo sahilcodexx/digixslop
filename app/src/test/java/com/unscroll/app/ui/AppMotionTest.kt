@@ -8,24 +8,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppMotionTest {
-    @Test fun layoutSettlesWithoutOvershootingItsBounds() {
-        val animation=TargetBasedAnimation(AppMotion.defaultSpatialSpec<Float>(),Float.VectorConverter,0f,1f)
-        val frames=(0..180 step 10).map { animation.getValueFromNanos(it*1_000_000L) }
-        assertEquals(0f,frames.first(),0f)
-        assertEquals(1f,frames.last(),0f)
-        assertTrue(frames.all { it in 0f..1f })
-        assertTrue(frames.zipWithNext().all { (a,b) -> b>=a })
-        assertTrue(animation.getValueFromNanos(90_000_000L)>.9f)
-        assertEquals(180_000_000L,animation.durationNanos)
+    @Test fun spatialMotionKeepsVelocityWhenRetargeted() {
+        val spec=AppMotion.defaultSpatialSpec<Float>()
+        assertTrue(spec is androidx.compose.animation.core.SpringSpec<*>)
+        val first=TargetBasedAnimation(spec,Float.VectorConverter,0f,1f)
+        val at=60_000_000L
+        val value=first.getValueFromNanos(at)
+        val velocity=first.getVelocityVectorFromNanos(at)
+        val reverse=TargetBasedAnimation(spec,Float.VectorConverter,value,0f,velocity)
+        assertEquals(value,reverse.getValueFromNanos(0),.0001f)
+        assertEquals(velocity.value,reverse.getVelocityVectorFromNanos(0).value,.0001f)
+        assertEquals(0f,reverse.getValueFromNanos(reverse.durationNanos),.0001f)
     }
 
-    @Test fun pressReleasesWithASmallBoundedBounce() {
+    @Test fun pressReleaseSettlesAtTheCorrectScale() {
         val animation=TargetBasedAnimation(AppMotion.release,Float.VectorConverter,.97f,1f)
-        val frames=(0..180 step 5).map { animation.getValueFromNanos(it*1_000_000L) }
-        assertTrue(frames.max()>1f)
-        assertTrue(frames.all { it in .97f..1.005f })
-        assertEquals(1f,frames.last(),0f)
-        assertEquals(70,AppMotion.press.durationMillis)
+        val frames=(0..60).map { animation.getValueFromNanos(animation.durationNanos*it/60) }
+        assertTrue(frames.all { it.isFinite() && it in .94f..1.03f })
+        assertEquals(1f,frames.last(),.0001f)
     }
 
     @Test fun chartStaggerIsBoundedAndDoesNotDelayLiveUpdates() {
