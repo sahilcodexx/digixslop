@@ -69,7 +69,7 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
     val p = preferences
     UnscrollTheme(p ?: Preferences()) {
         if (p == null) { Box(Modifier.fillMaxSize(), contentAlignment=Alignment.Center) { LoadingIndicator() }; return@UnscrollTheme }
-        if (!p.onboarded) { Welcome { model.update(p.copy(onboarded=true)) }; return@UnscrollTheme }
+        if (!p.onboarded) { OnboardingScreen { model.update(p.copy(onboarded=true)) }; return@UnscrollTheme }
         val nav = rememberNavController()
         val requestedPage by model.requestedPage.collectAsStateWithLifecycle()
         LaunchedEffect(requestedPage) {
@@ -229,18 +229,6 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
     }
 }
 
-@Composable private fun Welcome(onContinue: () -> Unit) {
-    Scaffold { insets -> Column(Modifier.fillMaxSize().padding(insets).verticalScroll(rememberScrollState()).padding(horizontal=28.dp,vertical=32.dp), verticalArrangement=Arrangement.spacedBy(24.dp)) {
-        PageBanner("Control your scroll.\nNot your life.","A little less screen time. A little more you.",MaterialTheme.colorScheme.primaryContainer)
-        FeatureRow(Icons.Rounded.Insights,"Understand your habits","Real usage, explained simply.")
-        FeatureRow(Icons.Rounded.SelfImprovement,"Protect your attention","Set gentle limits and make time to focus.")
-        FeatureRow(Icons.Rounded.Lock,"Your life stays yours","On-device storage. No account. No tracking.")
-        Spacer(Modifier.weight(1f))
-        Text("Usage access enables insights. App blocking is optional and needs a separate, voluntary permission.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-        Button(elevation=null,shapes=ButtonDefaults.shapes(),onClick=onContinue,modifier=Modifier.fillMaxWidth().heightIn(min=56.dp)) { Text("Find your balance"); Spacer(Modifier.width(8.dp)); Icon(Icons.AutoMirrored.Rounded.ArrowForward,null) }
-    } }
-}
-@Composable private fun FeatureRow(icon: ImageVector,title: String,subtitle: String) { Row(horizontalArrangement=Arrangement.spacedBy(16.dp),verticalAlignment=Alignment.CenterVertically) { Icon(icon,null,tint=MaterialTheme.colorScheme.onSurfaceVariant); Column { Text(title,style=MaterialTheme.typography.titleMedium); Text(subtitle,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant) } } }
 @Composable internal fun ScreenColumn(content: @Composable ColumnScope.() -> Unit) {
     Box(Modifier.fillMaxSize(),contentAlignment=Alignment.TopCenter) {
         Column(Modifier.widthIn(max=680.dp).fillMaxSize().verticalScroll(rememberScrollState())
