@@ -16,21 +16,31 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 
 /** Canonical Material silhouettes with a draw-only travelling contour pulse. */
 @Composable internal fun MaterialEmblem(icon: ImageVector,modifier: Modifier=Modifier,step: Int=0) {
     val polygon=remember(step) {
         when(step) {
-            0 -> MaterialShapes.Flower
+            0 -> MaterialShapes.Cookie7Sided
             1 -> MaterialShapes.Cookie6Sided
             2 -> MaterialShapes.Cookie4Sided
             else -> MaterialShapes.Cookie9Sided
         }
     }
     val outline=polygon.toPath()
-    val reveal=remember { Animatable(0f) }
-    val spatial=MaterialTheme.motionScheme.slowSpatialSpec<Float>()
-    LaunchedEffect(Unit) { reveal.animateTo(1f,spatial) }
+    val shapeArrival=remember(step) { Animatable(0f) }
+    val iconArrival=remember(step) { Animatable(0f) }
+    val opacity=remember(step) { Animatable(0f) }
+    val shapeMotion=MaterialTheme.motionScheme.slowSpatialSpec<Float>()
+    val iconMotion=MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    val fade=MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    val direction=if(step%2==0) 1f else -1f
+    LaunchedEffect(step) {
+        launch { shapeArrival.animateTo(1f,shapeMotion) }
+        launch { iconArrival.animateTo(1f,iconMotion) }
+        launch { opacity.animateTo(1f,fade) }
+    }
     val pulse=rememberInfiniteTransition(label="Contour wave")
     val phase=pulse.animateFloat(0f,4f,infiniteRepeatable(tween(2800,easing=LinearEasing),RepeatMode.Restart),label="Contour position")
     val colors=MaterialTheme.colorScheme
@@ -47,12 +57,14 @@ import androidx.compose.ui.unit.dp
         else -> colors.onSurface
     }
     val ink=lerp(paper,iconInk,.28f)
-    Box(modifier.graphicsLayer {
-        val value=reveal.value.coerceIn(0f,1f)
-        alpha=value;scaleX=.9f+.1f*value;scaleY=scaleX
-        rotationZ=(1f-value)*-6f
-    },contentAlignment=Alignment.Center) {
-        Canvas(Modifier.fillMaxSize()) {
+    Box(modifier,contentAlignment=Alignment.Center) {
+        Canvas(Modifier.fillMaxSize().graphicsLayer {
+            val remaining=1f-shapeArrival.value
+            alpha=opacity.value.coerceIn(0f,1f)
+            translationX=-direction*size.width*.22f*remaining
+            scaleX=.94f+.06f*shapeArrival.value;scaleY=scaleX
+            rotationZ=-direction*6f*remaining
+        }) {
             val side=size.minDimension*.94f
             if(side<=0f) return@Canvas
             val path=outline
@@ -68,7 +80,11 @@ import androidx.compose.ui.unit.dp
                 scale(.57f,pivot=Offset(.5f,.5f)) { drawPath(path,paper) }
             }
         }
-        Icon(icon,null,Modifier.fillMaxSize(.24f),tint=iconInk)
+        Icon(icon,null,Modifier.fillMaxSize(.24f).graphicsLayer {
+            alpha=opacity.value.coerceIn(0f,1f)
+            translationX=direction*size.width*.9f*(1f-iconArrival.value)
+            scaleX=.9f+.1f*iconArrival.value;scaleY=scaleX
+        },tint=iconInk)
     }
 }
 
