@@ -59,7 +59,7 @@ class UnscrollViewModel @javax.inject.Inject constructor(application: Applicatio
         refresh()
         viewModelScope.launch(Dispatchers.IO) {
             try {
-            val protected=com.unscroll.app.service.protectedPackages(app)
+            val protected=com.unscroll.app.service.protectedPackages(app,includeOptional=false)
             val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
             installed.value = app.packageManager.queryIntentActivities(intent, 0).map { info ->
                 AppUsage(info.activityInfo.packageName, info.loadLabel(app.packageManager).toString(), 0, 0)
@@ -69,7 +69,7 @@ class UnscrollViewModel @javax.inject.Inject constructor(application: Applicatio
             finally { installedLoading.value=false }
         }
     }
-    fun openPage(page: String) { if(page in setOf("Today","Insights","Limits","Focus","Settings","Permission health","All apps")) _requestedPage.value=page }
+    fun openPage(page: String) { if(page in setOf("Today","Insights","Limits","Focus","Settings","Permission health","All apps","Habits")) _requestedPage.value=page }
     fun consumePage() { _requestedPage.value=null }
     fun resume() {
         if(SystemClock.elapsedRealtime()-lastRefresh>30_000L || _today.value.available!=app.usage.hasAccess()) refresh()

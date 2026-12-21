@@ -90,8 +90,11 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
         val screenOffset = with(LocalDensity.current) { 18.dp.roundToPx() }
         val today by model.today.collectAsStateWithLifecycle()
         val savedRules by model.limits.collectAsStateWithLifecycle()
-        val restricted=remember(savedRules,today) {
-            savedRules.flatMap { it.packages() }.toSet().filter { restrictedApp(it,savedRules,today) }.toSet()
+        val app=LocalContext.current.applicationContext as com.unscroll.app.UnscrollApplication
+        val habits by app.habits.settings.collectAsStateWithLifecycle()
+        val habitRevision by app.habits.events.collectAsStateWithLifecycle()
+        val restricted=remember(savedRules,today,habits,habitRevision) {
+            savedRules.flatMap { it.packages() }.toSet().filter { it !in com.unscroll.app.service.protectedPackages(app) && app.habits.breakUntil(it)==null && restrictedApp(it,savedRules,today) }.toSet()
         }
         val busy by model.busy.collectAsStateWithLifecycle()
         val error by model.error.collectAsStateWithLifecycle()
@@ -159,12 +162,13 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
                             }
                         ) {
                             composable("Today") { CompositionLocalProvider(LocalContentBottomPadding provides if(expanded) 24.dp else 112.dp) { TodayScreen(today,p,error,model::refresh,{nav.navigate("Focus")},{nav.navigate("All apps")},{nav.navigate("Limits")},{nav.navigate("Settings")},{nav.navigate("Insights")}) } }
-                            composable("Insights") { CompositionLocalProvider(LocalContentBottomPadding provides if(expanded) 24.dp else 112.dp) { val week by model.week.collectAsStateWithLifecycle(); val previous by model.previousWeek.collectAsStateWithLifecycle(); InsightsScreen(week,previous,today.available) } }
+                            composable("Insights") { CompositionLocalProvider(LocalContentBottomPadding provides if(expanded) 24.dp else 112.dp) { val week by model.week.collectAsStateWithLifecycle(); val previous by model.previousWeek.collectAsStateWithLifecycle(); InsightsScreen(week,previous,today.available,p.goalMinutes) } }
                             composable("Limits") { CompositionLocalProvider(LocalContentBottomPadding provides if(expanded) 24.dp else 112.dp) { LimitsScreen(model) } }
                             composable("Focus") { CompositionLocalProvider(LocalContentBottomPadding provides if(expanded) 24.dp else 112.dp) { FocusScreen(model) } }
                             composable("App/{package}") { screen -> AppDetailsScreen(model,screen.arguments?.getString("package").orEmpty()) }
                             composable("All apps") { AppsScreen(today.apps) }
-                            composable("Settings") { SettingsScreen(p,model::update,today.available,{nav.navigate("Widgets")},{nav.navigate("Permission health")},{nav.navigate("Privacy")},{nav.navigate("Data management")}) }
+                            composable("Habits") { HabitScreen(model) }
+                            composable("Settings") { SettingsScreen(p,model::update,today.available,{nav.navigate("Widgets")},{nav.navigate("Permission health")},{nav.navigate("Privacy")},{nav.navigate("Data management")},{nav.navigate("Habits")}) }
                             composable("Permission health") { PermissionScreen(today.available) }
                             composable("Widgets") { com.unscroll.app.widget.WidgetScreen() }
                             composable("Privacy") { PrivacyScreen() }
@@ -304,7 +308,7 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
     }
 }
 @Composable private fun EmptyState(title: String,body: String) { Column(Modifier.fillMaxWidth().padding(vertical=24.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) { Text(title,style=MaterialTheme.typography.titleLarge); Text(body,color=MaterialTheme.colorScheme.onSurfaceVariant) } }
-@Composable private fun InsightsScreen(week: List<Pair<LocalDate,UsageSnapshot>>,previous: List<Pair<LocalDate,UsageSnapshot>>,available: Boolean) {
+@Composable private fun InsightsScreen(week: List<Pair<LocalDate,UsageSnapshot>>,previous: List<Pair<LocalDate,UsageSnapshot>>,available: Boolean,goal: Int) {
     ScreenColumn {
         PageBanner("A little perspective.","Your week, one day at a time.",MaterialTheme.colorScheme.tertiaryContainer)
         if(!available) AccessCard() else {
@@ -318,6 +322,7 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
                 Text("${days.size}/7 days recorded",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }
             WeeklyComparison(week,previous)
+            WeeklyHabitReview(week,previous,goal)
             val peak=week.flatMap { it.second.hourly.withIndex().toList() }.groupBy { it.index }.maxByOrNull { it.value.sumOf { v -> v.value } }
             if(peak!=null && peak.value.sumOf { it.value }>0) ContentPanel(color=MaterialTheme.colorScheme.primaryContainer) {
                 Text("Your busiest hour",style=MaterialTheme.typography.titleMedium)
@@ -421,7 +426,7 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
     if(choosingApps) preferences?.let { p -> AppSelectionSheet(apps,p.focusApps,{choosingApps=false}) { model.update(p.copy(focusApps=it)); choosingApps=false } }
 
 }
-@Composable private fun SettingsScreen(p: Preferences,update: (Preferences)->Unit,usage: Boolean,widgets: () -> Unit,health: () -> Unit,privacy: () -> Unit,data: () -> Unit) {
+@Composable private fun SettingsScreen(p: Preferences,update: (Preferences)->Unit,usage: Boolean,widgets: () -> Unit,health: () -> Unit,privacy: () -> Unit,data: () -> Unit,habits: () -> Unit) {
     ScreenColumn {
         ContentPanel {
             Text("Make it yours",style=MaterialTheme.typography.titleLarge)
@@ -445,6 +450,7 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
         }
         ReminderSettings(p,update)
         ContentPanel {
+            SettingsLink("Habits & safety",Icons.Rounded.SelfImprovement,habits,"Opening pauses, breaks and bedtime")
             SettingsLink("Home-screen widgets",Icons.Rounded.Widgets,widgets,"Usage and focus at a glance")
             SettingsLink("Permissions",Icons.Rounded.VerifiedUser,health,if(usage) "Usage access connected" else "Usage access not connected")
             SettingsLink("Privacy",Icons.Rounded.Lock,privacy,"How your data stays on this phone")

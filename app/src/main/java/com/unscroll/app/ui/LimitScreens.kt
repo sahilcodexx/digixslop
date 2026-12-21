@@ -70,6 +70,10 @@ internal fun individualAppLimit(rules: List<LimitEntity>,packageName: String): L
 @Composable internal fun LimitsScreen(model: UnscrollViewModel) {
     val rules by model.limits.collectAsStateWithLifecycle()
     val apps by model.installed.collectAsStateWithLifecycle()
+    val application=LocalContext.current.applicationContext as com.unscroll.app.UnscrollApplication
+    val habitSettings by application.habits.settings.collectAsStateWithLifecycle()
+    val habitRevision by application.habits.events.collectAsStateWithLifecycle()
+    val safe=remember(habitSettings,habitRevision) { com.unscroll.app.service.protectedPackages(application) }
     val inventoryLoading by model.installedLoading.collectAsStateWithLifecycle()
     val usage by model.today.collectAsStateWithLifecycle()
     val context=LocalContext.current
@@ -121,10 +125,10 @@ internal fun individualAppLimit(rules: List<LimitEntity>,packageName: String): L
             items(rules,key={"rule_${it.id}"}) { rule ->
                 ContentPanel(modifier=Modifier.animateItem(fadeInSpec=AppMotion.fastEffectsSpec(),placementSpec=AppMotion.defaultSpatialSpec(),fadeOutSpec=AppMotion.fastEffectsSpec())) {
                     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                        AppIcon(rule.packageName,rule.label,grayscale=restrictedApp(rule.packageName,listOf(rule),usage))
+                        AppIcon(rule.packageName,rule.label,grayscale=rule.packageName !in safe && application.habits.breakUntil(rule.packageName)==null && restrictedApp(rule.packageName,listOf(rule),usage))
                         Column(Modifier.weight(1f)) {
                             Text(rule.label,style=MaterialTheme.typography.titleMedium)
-                            Text(if(rule.enabled) rule.summary() else "Paused",style=MaterialTheme.typography.bodyMedium)
+                            Text(if(rule.packages().all { it in safe }) "Always allowed" else if(application.habits.breakUntil(rule.packageName)!=null) "Short break active" else if(rule.enabled) rule.summary() else "Paused",style=MaterialTheme.typography.bodyMedium)
                             if(rule.packages().size>1) Text("${rule.packages().size} apps",style=MaterialTheme.typography.bodySmall)
                         }
                         Switch(checked=rule.enabled,onCheckedChange={model.saveLimit(rule.copy(enabled=it))},colors=flatSwitchColors(),modifier=Modifier.semantics { contentDescription="Limit for ${rule.label}" })
@@ -146,16 +150,17 @@ internal fun individualAppLimit(rules: List<LimitEntity>,packageName: String): L
         }
         items(filtered,key={"app_${it.packageName}"}) { app ->
             val existing=individualAppLimit(rules,app.packageName)
-            val blocked=restrictedApp(app.packageName,rules,usage)
+            val onBreak=application.habits.breakUntil(app.packageName)!=null
+            val blocked=app.packageName !in safe && !onBreak && restrictedApp(app.packageName,rules,usage)
             Surface(modifier=Modifier.animateItem(fadeInSpec=AppMotion.fastEffectsSpec(),placementSpec=AppMotion.defaultSpatialSpec(),fadeOutSpec=AppMotion.fastEffectsSpec()),color=MaterialTheme.colorScheme.surfaceContainer,shape=MaterialTheme.shapes.large) {
                 Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                     AppIcon(app.packageName,app.label,grayscale=blocked)
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
                         Text(app.label,style=MaterialTheme.typography.titleMedium)
-                        Text(if(blocked) "Blocked" else if(existing!=null) if(existing.enabled) existing.summary() else "Limit paused"
+                        Text(if(app.packageName in safe) "Always allowed" else if(onBreak) "Short break active" else if(blocked) "Blocked" else if(existing!=null) if(existing.enabled) existing.summary() else "Limit paused"
                             else if(usage.available) "${durationLabel(usage.apps.firstOrNull { it.packageName==app.packageName }?.durationMs ?: 0)} used today" else "No limit set",style=MaterialTheme.typography.bodySmall)
                     }
-                    TextButton(onClick={selectedPackage=app.packageName; editingId=existing?.id}) { Text(if(existing==null) "Set limit" else "Edit limit") }
+                    TextButton(enabled=app.packageName !in safe,onClick={selectedPackage=app.packageName; editingId=existing?.id}) { Text(if(existing==null) "Set limit" else "Edit limit") }
                 }
             }
         }
