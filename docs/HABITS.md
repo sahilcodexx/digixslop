@@ -1,0 +1,13 @@
+# Habits and essential-app safety
+
+Settings → Habits & safety contains opening pauses, 2/5-minute breaks, daily bedtime, frequent-open reminders, payment protection, custom always-allowed apps and the Focus tile.
+
+- Opening pauses use an explicit reason choice, once per foreground visit to a selected app. They require the existing Accessibility blocking service. Reasons are not saved or sent anywhere.
+- Breaks temporarily release all Unscroll restrictions for that package, including focus and bedtime, then reapply them. Cooldown starts when the break ends. Deadlines use elapsed time and boot identity, persist through process restarts, and expire on reboot. Disabling breaks revokes their bypass. For native suspended apps, request a break inside Habits & safety; Android owns the launcher dialog. A missing Shizuku/management connection may delay native suspension changes.
+- Bedtime uses the selected habit apps every day, supports crossing midnight and ends at the wake-up boundary. The reminder uses an inexact Android alarm about five minutes before bedtime. Delivery can be delayed by power management; notifications must be permitted. Restrictions are evaluated on app entry and while the selected app remains in the foreground.
+- Frequent-open reminders trigger on entry after at least eight estimated openings during the previous hour, at most once an hour per app. They need usage access and notification permission, and are not a continuous tracking service.
+- Known payment packages (GPay India, Google Wallet, PhonePe, Paytm, PayPal and BHIM) are protected by default. This is a curated list, not automatic bank detection. Add other banking, health, transport or emergency apps to Always allowed. Turning payment protection off requires confirmation. Core phone, launcher, keyboard and Settings exclusions cannot be removed.
+- The Focus Quick Settings tile starts 25 minutes, pauses an active session or resumes a paused session. It asks for device unlock before changing the timer. It does not silently enable Accessibility or grant permissions.
+- Insights reviews recorded, completed days only; time saved is shown only when every included day has a matching recorded weekday in the previous week. The largest app is based on actual recorded usage. Goal days are gentle achievements, not streaks.
+
+Habit choices and temporary grants are device-local and are not included in usage JSON backups. Reset all data clears them; deleting usage history leaves settings intact. All features are off initially except payment protection. Existing limits and focus selections are retained; protected packages are skipped during enforcement.

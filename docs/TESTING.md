@@ -192,3 +192,11 @@ Updated four scene-specific native Material shape pairs and semantic container/c
 ### Onboarding copy and canonical silhouettes
 
 Removed the white text panel and replaced its technical statements with two native Material ListItems with leading icons and supporting text. Headings and descriptions are shorter; full accessibility disclosure remains before setup. Scene artwork now uses canonical Material Flower/Cookie6/Cookie4/Cookie9 paths without morph distortion. Build, 64 unit tests and lint passed. Installed the update and inspected the first three scenes on the phone, leaving the blocking introduction open. Navigation used only Skip; no grants were changed. Phone configuration is font scale 1.15 and font-weight adjustment 300; these accessibility settings were preserved. Privacy, dark mode and a wider font/device matrix were not repeated.
+
+## 2026-12-20: habits and essential-app protection
+
+- Offline `assembleDebug assembleDebugAndroidTest testDebugUnitTest lintDebug` passed: 68 unit tests, zero failures/errors, zero lint errors. Tests include midnight/wake-up boundaries, daylight saving, boot-bound break deadlines, cooldowns and incomplete-week comparisons.
+- Debug APK installed on the connected Samsung SM-M346B. `HabitSmokeTest` passed with isolated preferences: saved settings and grants, duplicate break prevention, expiry, cooldown, reboot, per-visit pause state, reset and native tile registration. No user limits, timer or permissions were modified by the test.
+- `HabitUiSmokeTest` rendered the real Habits composable in light and dark themes using temporary activity content. Screenshots were reviewed at the phone’s existing enlarged/bold font settings. This caught and removed low-contrast tinted controls and excess setup text. Saved appearance and the unfinished welcome flow were preserved.
+- Accessibility was disabled on the phone. Live opening-pause/bedtime overlays, reminder delivery timing, tile taps and privileged launcher release/reapply still need an interactive check with the relevant access enabled. Native suspension behavior continues to depend on the existing backend and launcher support.
+- Feature details and defaults: [HABITS.md](HABITS.md). No dependencies or build versions changed.
