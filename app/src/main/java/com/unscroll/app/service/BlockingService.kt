@@ -38,7 +38,7 @@ class BlockingService : AccessibilityService() {
     private var overlayReason: String?=null
     private var overlayOwner: OverlayOwner?=null
     private val windows get()=getSystemService(WindowManager::class.java)
-    private val safePackages by lazy { protectedPackages(this) }
+    private val safePackages get() = protectedPackages(this)
     private var watchingClock=false
     private val clockChanges=object : BroadcastReceiver() {
         override fun onReceive(context: Context,intent: Intent) { app.launcherRestrictions.refresh(); activePackage?.let { evaluate(it) } }
@@ -53,6 +53,7 @@ class BlockingService : AccessibilityService() {
             if(Build.VERSION.SDK_INT>=33) registerReceiver(clockChanges,filter,Context.RECEIVER_NOT_EXPORTED) else registerReceiver(clockChanges,filter)
             watchingClock=true
         }
+        scope.launch { app.habits.events.collectLatest { activePackage?.let { evaluate(it) } } }
         scope.launch {
             combine(app.database.dao().limits().map { rows -> rows.map { it.copy(usedMs=0,checkpointAt=0) } }.distinctUntilChanged(),
                 app.preferences.focus,app.preferences.values) { _,_,_ -> Unit }.collectLatest {
@@ -67,6 +68,7 @@ class BlockingService : AccessibilityService() {
         // Ignore our own overlay's window event; other apps and Settings always dismiss it.
         if(pkg==packageName && overlay!=null) return
         if(pkg==activePackage) return
+        app.habits.leave(activePackage)
         activePackage=pkg
         app.launcherRestrictions.refresh()
         removeOverlay()
@@ -77,13 +79,23 @@ class BlockingService : AccessibilityService() {
         check=scope.launch {
             try {
                 if(pkg in safePackages) { app.limits.setBlockedPackage(null); removeOverlay(); return@launch }
+                val breakUntil=app.habits.breakUntil(pkg)
+                if(breakUntil!=null) {
+                    app.limits.setBlockedPackage(null); removeOverlay()
+                    delay((breakUntil-android.os.SystemClock.elapsedRealtime()).coerceAtLeast(1))
+                    if(activePackage==pkg) evaluate(pkg)
+                    return@launch
+                }
+                val habits=app.habits.settings.value
+                val habitApp=pkg in habits.apps
+                val bedtime=habitApp && habits.asleep(ZonedDateTime.now())
                 val limits=app.limits.checkpoint().filter { it.enabled && pkg in it.packages() }
                 app.launcherRestrictions.refresh()
                 val preferences=app.preferences.values.first()
                 val clock=app.preferences.focus.first()
                 val focusActive=clock.running && clock.bootId==app.boot && clock.remaining(android.os.SystemClock.elapsedRealtime(),app.boot)>0
                 val focusBlocked=focusActive && pkg in preferences.focusApps
-                if(limits.isEmpty() && !focusBlocked) { app.limits.setBlockedPackage(null); removeOverlay(); return@launch }
+                if(limits.isEmpty() && !focusBlocked && !habitApp) { app.limits.setBlockedPackage(null); removeOverlay(); return@launch }
                 val snapshot=if(limits.any { it.mode=="DAILY" }) app.usage.read(java.time.LocalDate.now()) else UsageSnapshot()
                 if(activePackage!=pkg) return@launch
                 val now=ZonedDateTime.now()
@@ -92,10 +104,23 @@ class BlockingService : AccessibilityService() {
                     if(focusBlocked) listOf(Rule(Long.MIN_VALUE,preferences.focusApps,RuleType.FOCUS)) else emptyList()
                 val decision=RuleEngine.evaluate(rules,RuleContext(pkg,now,usage,focusActive=focusActive,
                     safePackages=safePackages,persistentMs=limits.associate { it.id to it.usedMs }))
-                app.limits.setBlockedPackage(if(decision!=null) pkg else null)
-                if(decision!=null) showOverlay(pkg,decision.reason,if(decision.ruleId==Long.MIN_VALUE) "Focus" else "Limits") else removeOverlay()
+                app.limits.setBlockedPackage(if(decision!=null || bedtime) pkg else null)
+                if(decision!=null || bedtime) showOverlay(pkg,if(bedtime) "Your bedtime routine is active." else decision!!.reason,if(decision?.ruleId==Long.MIN_VALUE) "Focus" else "Limits")
+                else if(habitApp && habits.pause && !app.habits.allowedVisit(pkg)) showOverlay(pkg,"Take a breath. What are you opening this app for?","Limits",intention=true)
+                else removeOverlay()
+                if(habitApp && habits.reminders) scope.launch {
+                    try {
+                        val end=System.currentTimeMillis()
+                        val recent=app.usage.readInterval(end-3_600_000,end).apps.firstOrNull { it.packageName==pkg }
+                        if(activePackage==pkg && recent!=null && recent.openings>=8) Reminders.openings(app,pkg,recent.label,recent.openings)
+                    } catch(cancel: CancellationException) { throw cancel }
+                    catch(error: Exception) { android.util.Log.w("Unscroll","Habit reminder unavailable",error) }
+                }
                 val midnight=java.time.Duration.between(now,now.toLocalDate().plusDays(1).atStartOfDay(now.zone)).toMillis()
                 var wait=midnight
+                if(habitApp && habits.bedtime) {
+                    wait=minOf(wait,nextBedtimeBoundary(now,habits.start,habits.end))
+                }
                 if(focusBlocked) wait=minOf(wait,clock.remaining(android.os.SystemClock.elapsedRealtime(),app.boot))
                 limits.forEach { rule ->
                     if(rule.mode=="SCHEDULE") wait=minOf(wait,rule.schedule().nextBoundary(now))
@@ -119,7 +144,7 @@ class BlockingService : AccessibilityService() {
             catch (error: Exception) { android.util.Log.e("Unscroll","Restriction evaluation failed",error); removeOverlay() }
         }
     }
-    private fun showOverlay(pkg: String,reason: String,destination: String) {
+    private fun showOverlay(pkg: String,reason: String,destination: String,intention: Boolean=false) {
         if(overlay!=null && overlayReason==reason) return
         removeOverlay()
         val label=runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg,0)).toString() }.getOrDefault("This app")
@@ -133,7 +158,11 @@ class BlockingService : AccessibilityService() {
                     BlockedScreen(label,reason,
                         home={ performGlobalAction(GLOBAL_ACTION_HOME); removeOverlay(); activePackage=null },
                         limits={ removeOverlay(); activePackage=null; startActivity(Intent(this@BlockingService,com.unscroll.app.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra(com.unscroll.app.MainActivity.EXTRA_DESTINATION,destination)) },
-                        manageLabel=if(destination=="Focus") "Manage focus" else "Manage limits",packageName=pkg)
+                        manageLabel=if(destination=="Focus") "Manage focus" else "Manage limits",packageName=pkg,
+                        intention=intention,
+                        proceed={ app.habits.allowVisit(pkg); removeOverlay() },
+                        allowBreak=!intention && app.habits.canBreak(pkg),
+                        takeBreak={ minutes -> if(app.habits.takeBreak(pkg,minutes)) { removeOverlay(); evaluate(pkg) } })
                 }
             }
         }
@@ -161,10 +190,12 @@ class BlockingService : AccessibilityService() {
     override fun onDestroy() { if(watchingClock) unregisterReceiver(clockChanges); scope.cancel(); removeOverlay(); app.scope.launch { app.limits.setBlockedPackage(null) }; super.onDestroy() }
 }
 
-fun protectedPackages(context: Context): Set<String> = with(context) {
+fun protectedPackages(context: Context,includeOptional: Boolean=true): Set<String> = with(context) {
         val home=packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),0)?.activityInfo?.packageName
         val dial=packageManager.resolveActivity(Intent(Intent.ACTION_DIAL),0)?.activityInfo?.packageName
         val settings=listOf(android.provider.Settings.ACTION_SETTINGS,android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS,android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS).mapNotNull { action -> packageManager.resolveActivity(Intent(action),0)?.activityInfo?.packageName }
         val keyboards=(getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).enabledInputMethodList.map { it.packageName }
-        setOfNotNull(packageName,"com.android.settings","com.android.systemui",home,dial,"com.android.phone","com.android.emergency")+keyboards+settings
+        val habits=(applicationContext as UnscrollApplication).habits.settings.value
+        val paymentApps=if(includeOptional && habits.safePayments) setOf("com.google.android.apps.nbu.paisa.user","com.google.android.apps.walletnfcrel","com.phonepe.app","net.one97.paytm","com.paypal.android.p2pmobile","in.org.npci.upiapp") else emptySet()
+        setOfNotNull(packageName,"com.android.settings","com.android.systemui",home,dial,"com.android.phone","com.android.emergency")+keyboards+settings+paymentApps+(if(includeOptional) habits.excluded else emptySet())
     }

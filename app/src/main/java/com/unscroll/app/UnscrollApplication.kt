@@ -17,6 +17,7 @@ class UnscrollApplication : Application() {
     })
     val database by lazy { Room.databaseBuilder(this, UnscrollDatabase::class.java, "unscroll.db").addMigrations(RULE_MIGRATION).build() }
     val preferences by lazy { PreferenceStore(this) }
+    val habits by lazy { HabitStore(this,{ boot }) }
     val usage by lazy { UsageDataSource(this) }
     val limits by lazy { LimitStore(database.dao(),{ from,to -> usage.readInterval(from,to) }) }
     val launcherRestrictions by lazy { com.unscroll.app.service.LauncherRestrictions(this) }
@@ -31,6 +32,13 @@ class UnscrollApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         launcherRestrictions.start()
+        scope.launch { habits.events.collectLatest {
+            habits.nextBreakExpiry()?.let { deadline ->
+                delay((deadline-SystemClock.elapsedRealtime()).coerceAtLeast(1))
+                habits.notifyExpiry()
+            }
+        } }
+        scope.launch { habits.settings.collect { com.unscroll.app.service.HabitAlarmReceiver.schedule(this@UnscrollApplication) } }
         scope.launch {
             preferences.focus.collectLatest {
                 focus.reconcile()

@@ -13,8 +13,8 @@ import java.time.LocalDate
 
 /** Versioned, local SAF backups. Validate the complete document before touching live data. */
 class DataManager(private val context: Context,private val database: UnscrollDatabase,
-    private val preferences: PreferenceStore,private val focus: FocusController,private val ruleStore: LimitStore?=null,private val changed: suspend () -> Unit = {}) {
-    constructor(app: UnscrollApplication): this(app,app.database,app.preferences,app.focus,app.limits,{
+    private val preferences: PreferenceStore,private val focus: FocusController,private val ruleStore: LimitStore?=null,private val habits: HabitStore?=null,private val changed: suspend () -> Unit = {}) {
+    constructor(app: UnscrollApplication): this(app,app.database,app.preferences,app.focus,app.limits,app.habits,{
         com.unscroll.app.widget.UnscrollWidgets.invalidateUsage(app)
         try { com.unscroll.app.widget.UnscrollWidgets.updateAll(app,refreshUsage=false) }
         catch(cancel: kotlinx.coroutines.CancellationException) { throw cancel }
@@ -89,6 +89,6 @@ class DataManager(private val context: Context,private val database: UnscrollDat
     private suspend fun editData(action: suspend ()->Unit) {
         if(ruleStore!=null) ruleStore.editData { focus.editData(action) } else focus.editData(action)
     }
-    suspend fun reset()=withContext(Dispatchers.IO) { editData { database.withTransaction { dao.clearUsage(); dao.clearLimits(); dao.clearFocus() }; preferences.clear() }; changed() }
+    suspend fun reset()=withContext(Dispatchers.IO) { editData { database.withTransaction { dao.clearUsage(); dao.clearLimits(); dao.clearFocus() }; preferences.clear(); habits?.clear() }; changed() }
     suspend fun deleteHistory()=withContext(Dispatchers.IO) { editData { database.withTransaction { dao.clearUsage(); dao.clearFocus() } }; changed() }
 }

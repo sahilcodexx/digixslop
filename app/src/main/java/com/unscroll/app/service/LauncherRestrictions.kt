@@ -88,6 +88,7 @@ class LauncherRestrictions(private val app: UnscrollApplication) {
         val filter=IntentFilter(DevicePolicyManager.ACTION_APPLICATION_DELEGATION_SCOPES_CHANGED)
         if(Build.VERSION.SDK_INT>=33) app.registerReceiver(receiver,filter,Context.RECEIVER_NOT_EXPORTED)
         else app.registerReceiver(receiver,filter)
+        app.scope.launch { app.habits.events.collect { refresh() } }
         app.scope.launch {
             combine(app.database.dao().limits().map { rows -> rows.map {
                 it.copy(checkpointAt=0,usedMs=if(it.usedMs>=it.minutes*60_000L) it.minutes*60_000L else 0)
@@ -138,10 +139,11 @@ class LauncherRestrictions(private val app: UnscrollApplication) {
         val focusActive=clock.running && clock.bootId==app.boot && clock.remaining(SystemClock.elapsedRealtime(),app.boot)>0
         val now=ZonedDateTime.now()
         val usage=if(limits.any { it.mode=="DAILY" }) app.usage.read(now.toLocalDate()) else UsageSnapshot()
-        val candidates=limits.flatMap { it.packages() }.toSet() + if(focusActive) preferences.focusApps else emptySet()
+        val habits=app.habits.settings.value
+        val candidates=(if(habits.bedtime) habits.apps else emptySet()) + limits.flatMap { it.packages() }.toSet() + if(focusActive) preferences.focusApps else emptySet()
         val safe=protectedPackages(app)
         val desired=candidates.filterTo(mutableSetOf()) { pkg ->
-            pkg !in safe && (restrictedApp(pkg,limits,usage,now) || (focusActive && pkg in preferences.focusApps))
+            pkg !in safe && app.habits.breakUntil(pkg)==null && ((pkg in habits.apps && habits.asleep(now)) || restrictedApp(pkg,limits,usage,now) || (focusActive && pkg in preferences.focusApps))
         }
         val result=reconciler.reconcile(desired)
         mutableStatus.value=Status(true,true,when {
@@ -150,6 +152,10 @@ class LauncherRestrictions(private val app: UnscrollApplication) {
             else -> "${owned().size} app(s) suspended by Unscroll. Your launcher controls dimming or badges; Android shows its own restriction dialog."
         })
         var wait=Duration.between(now,now.toLocalDate().plusDays(1).atStartOfDay(now.zone)).toMillis()
+        candidates.mapNotNull { app.habits.breakUntil(it) }.forEach { wait=minOf(wait,it-SystemClock.elapsedRealtime()) }
+        if(habits.bedtime) {
+            wait=minOf(wait,nextBedtimeBoundary(now,habits.start,habits.end))
+        }
         limits.filter { it.mode=="SCHEDULE" }.forEach { wait=minOf(wait,it.schedule().nextBoundary(now)) }
         if(focusActive) wait=minOf(wait,clock.remaining(SystemClock.elapsedRealtime(),app.boot))
         if(result.failed.isNotEmpty() || limits.any { it.mode=="DAILY" || it.mode=="PERSISTENT" && it.usedMs<it.minutes*60_000L }) wait=minOf(wait,60_000L)

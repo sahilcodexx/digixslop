@@ -31,6 +31,19 @@ object Reminders {
             true
         } catch(_: SecurityException) { false }
     }
+    fun openings(context: Context,pkg: String,label: String,count: Int) {
+        val cache=context.getSharedPreferences("reminders",Context.MODE_PRIVATE)
+        val key="openings_$pkg"
+        val now=System.currentTimeMillis()
+        if(now-cache.getLong(key,0)<3_600_000L) return
+        if(post(context,490,"A moment to pause","You’ve opened $label $count times in the last hour.","Habits")) cache.edit().putLong(key,now).apply()
+    }
+    fun bedtime(context: Context) {
+        val cache=context.getSharedPreferences("reminders",Context.MODE_PRIVATE)
+        val today=LocalDate.now().toString()
+        if(cache.getString("bedtime",null)==today) return
+        if(post(context,491,"Time to wind down","Your bedtime routine starts in a few minutes.","Habits")) cache.edit().putString("bedtime",today).apply()
+    }
     suspend fun focus(app: UnscrollApplication) {
         if(app.preferences.values.first().focusReminder) post(app,480,"Focus complete","Your quiet time is complete. Take a moment before continuing.","Focus")
     }
