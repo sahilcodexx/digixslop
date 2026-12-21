@@ -2,4 +2,6 @@
     <instrumentation android:name="com.unscroll.app.OverlaySmokeTest" android:targetPackage="com.unscroll.app" />
     <instrumentation android:name="com.unscroll.app.FeatureSmokeTest" android:targetPackage="com.unscroll.app" />
     <instrumentation android:name="com.unscroll.app.RestrictionSmokeTest" android:targetPackage="com.unscroll.app" />
+    <instrumentation android:name="com.unscroll.app.HabitSmokeTest" android:targetPackage="com.unscroll.app" />
+    <instrumentation android:name="com.unscroll.app.HabitUiSmokeTest" android:targetPackage="com.unscroll.app" />
 </manifest>
