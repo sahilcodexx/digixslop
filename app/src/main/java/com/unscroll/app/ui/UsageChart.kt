@@ -4,12 +4,14 @@ package com.unscroll.app.ui
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -31,7 +33,7 @@ internal fun chartAxisLabel(durationMs: Long): String = when {
     else -> durationLabel(durationMs)
 }
 
-@Composable internal fun UsageChart(values: List<Long>,labels: List<String>,summary: String) {
+@Composable internal fun UsageChart(values: List<Long>,labels: List<String>,summary: String,selectedIndex: Int?=null,onSelect: ((Int)->Unit)?=null) {
     val fractions=usageFractions(values)
     var entered by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { entered=true }
@@ -48,14 +50,21 @@ internal fun chartAxisLabel(durationMs: Long): String = when {
         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             if(peak<=0L) Box(Modifier.fillMaxWidth().height(112.dp),contentAlignment=Alignment.Center) {
                 Text("No activity recorded",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-            } else Canvas(Modifier.fillMaxWidth().height(112.dp)) {
+            } else Canvas(Modifier.fillMaxWidth().height(112.dp).then(
+                if(onSelect==null) Modifier else Modifier.pointerInput(values.size,onSelect) {
+                    detectTapGestures { point ->
+                        val slot=size.width/values.size.coerceAtLeast(1)
+                        onSelect((point.x/slot).toInt().coerceIn(values.indices))
+                    }
+                }
+            )) {
                 val slot=size.width/heights.size.coerceAtLeast(1)
                 val width=minOf(slot*.68f,28.dp.toPx())
                 heights.forEachIndexed { index,heightState ->
                     val fraction=heightState.value.coerceIn(0f,1f)
                     if(fraction>0f) {
                         val height=(fraction*size.height).coerceAtLeast(2.dp.toPx())
-                        drawRoundRect(if(values[index]==peak) peakColor else bar,
+                        drawRoundRect(if(index==selectedIndex) peakColor else bar,
                             Offset(index*slot+(slot-width)/2,size.height-height),Size(width,height),CornerRadius(width/2))
                     }
                 }

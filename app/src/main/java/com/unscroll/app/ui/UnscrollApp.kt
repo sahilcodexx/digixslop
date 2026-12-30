@@ -9,6 +9,7 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -162,7 +163,7 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
                             }
                         ) {
                             composable("Today") { CompositionLocalProvider(LocalContentBottomPadding provides if(expanded) 24.dp else 112.dp) { TodayScreen(today,p,error,model::refresh,{nav.navigate("Focus")},{nav.navigate("All apps")},{nav.navigate("Limits")},{nav.navigate("Settings")},{nav.navigate("Insights")}) } }
-                            composable("Insights") { CompositionLocalProvider(LocalContentBottomPadding provides if(expanded) 24.dp else 112.dp) { val week by model.week.collectAsStateWithLifecycle(); val previous by model.previousWeek.collectAsStateWithLifecycle(); InsightsScreen(week,previous,today.available,p.goalMinutes) } }
+                            composable("Insights") { CompositionLocalProvider(LocalContentBottomPadding provides if(expanded) 24.dp else 112.dp) { val week by model.week.collectAsStateWithLifecycle(); val previous by model.previousWeek.collectAsStateWithLifecycle(); val month by model.month.collectAsStateWithLifecycle(); InsightsScreen(week,previous,month,today.available,p.goalMinutes) } }
                             composable("Limits") { CompositionLocalProvider(LocalContentBottomPadding provides if(expanded) 24.dp else 112.dp) { LimitsScreen(model) } }
                             composable("Focus") { CompositionLocalProvider(LocalContentBottomPadding provides if(expanded) 24.dp else 112.dp) { FocusScreen(model) } }
                             composable("App/{package}") { screen -> AppDetailsScreen(model,screen.arguments?.getString("package").orEmpty()) }
@@ -308,18 +309,51 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
     }
 }
 @Composable private fun EmptyState(title: String,body: String) { Column(Modifier.fillMaxWidth().padding(vertical=24.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) { Text(title,style=MaterialTheme.typography.titleLarge); Text(body,color=MaterialTheme.colorScheme.onSurfaceVariant) } }
-@Composable private fun InsightsScreen(week: List<Pair<LocalDate,UsageSnapshot>>,previous: List<Pair<LocalDate,UsageSnapshot>>,available: Boolean,goal: Int) {
+@Composable private fun InsightsScreen(week: List<Pair<LocalDate,UsageSnapshot>>,previous: List<Pair<LocalDate,UsageSnapshot>>,month: List<Pair<LocalDate,UsageSnapshot>>,available: Boolean,goal: Int) {
     ScreenColumn {
         PageBanner("A little perspective.","Your week, one day at a time.",MaterialTheme.colorScheme.tertiaryContainer)
         if(!available) AccessCard() else {
-            val days=week.filter { it.second.available && it.second.historyAvailable }
+            val allDays=(month+week).associateBy { it.first }
+            var selectedDay by remember(month) { mutableStateOf(LocalDate.now()) }
+            val selectedWeek=(0..6).map { selectedDay?.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.SUNDAY))?.plusDays(it.toLong()) }
+                .mapNotNull { date -> date?.let { d -> d to (allDays[d]?.second ?: UsageSnapshot()) } }
+            val days=selectedWeek.filter { it.first<=LocalDate.now() && it.second.available && it.second.historyAvailable }
             val average=if(days.isEmpty()) 0 else days.sumOf { it.second.totalMs }/days.size
             ContentPanel {
+                Text("${selectedWeek.first().first.format(DateTimeFormatter.ofPattern("d MMM"))} – ${selectedWeek.last().first.format(DateTimeFormatter.ofPattern("d MMM"))}",style=MaterialTheme.typography.titleLarge)
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                    selectedWeek.forEach { (date,snapshot) ->
+                        Column(horizontalAlignment=Alignment.CenterHorizontally) {
+                            Text(date.format(DateTimeFormatter.ofPattern("EE")),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            ChoicePill(date.dayOfMonth.toString(),date==selectedDay,{ if(date<=LocalDate.now()) selectedDay=date },Modifier.width(40.dp))
+                            if(snapshot.historyAvailable) Box(Modifier.size(5.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
+                        }
+                    }
+                }
                 Text("Daily average",style=MaterialTheme.typography.titleMedium)
-                Text(durationLabel(average),style=MaterialTheme.typography.displayMedium)
-                UsageChart(week.map { it.second.totalMs },week.map { it.first.format(DateTimeFormatter.ofPattern("EE")) },
-                    week.joinToString { "${it.first}: ${durationLabel(it.second.totalMs)}" })
+                Text(durationLabel(average.toLong()),style=MaterialTheme.typography.displayMedium)
+                val selectedIndex=selectedWeek.indexOfFirst { it.first==selectedDay }.coerceAtLeast(0)
+                UsageChart(selectedWeek.map { it.second.totalMs },selectedWeek.map { it.first.format(DateTimeFormatter.ofPattern("EE")) },
+                    selectedWeek.joinToString { "${it.first}: ${durationLabel(it.second.totalMs)}" },selectedIndex) { index ->
+                    selectedWeek.getOrNull(index)?.first?.takeIf { it<=LocalDate.now() }?.let { selectedDay=it }
+                }
                 Text("${days.size}/7 days recorded",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            selectedDay?.let { date ->
+                val snapshot=(month+week).firstOrNull { it.first==date }?.second
+                ContentPanel {
+                    when {
+                        snapshot==null || !snapshot.available || !snapshot.historyAvailable -> EmptyState("No app history for this day","Android hasn’t provided these app details.")
+                        snapshot.apps.isEmpty() -> EmptyState("No app usage recorded","No foreground app usage was recorded on this day.")
+                        else -> {
+                            Text("${durationLabel(snapshot.totalMs)} total",style=MaterialTheme.typography.headlineMedium)
+                            val ordered=snapshot.apps.sortedByDescending { it.durationMs }
+                            var showAll by remember(date) { mutableStateOf(false) }
+                            AppList(if(showAll) ordered else ordered.take(3))
+                            if(ordered.size>3) TextButton(onClick={showAll=!showAll}) { Text(if(showAll) "Show less" else "Show all ${ordered.size} apps") }
+                        }
+                    }
+                }
             }
             WeeklyComparison(week,previous)
             WeeklyHabitReview(week,previous,goal)
