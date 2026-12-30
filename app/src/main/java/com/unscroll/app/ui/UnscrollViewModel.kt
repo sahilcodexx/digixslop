@@ -99,7 +99,11 @@ class UnscrollViewModel @javax.inject.Inject constructor(application: Applicatio
                 }
                 _week.value = days.takeLast(7)
                 _previousWeek.value=days.dropLast(7).takeLast(7)
-                _month.value=days.takeLast(date.dayOfMonth)
+                val thisMonth=days.filter { it.first.year==date.year && it.first.month==date.month }.associateBy { it.first }
+                _month.value=(1..date.lengthOfMonth()).map { number ->
+                    val day=date.withDayOfMonth(number)
+                    day to (thisMonth[day]?.second ?: UsageSnapshot())
+                }
                 app.limits.checkpoint()
                 try { com.unscroll.app.widget.UnscrollWidgets.cacheUsage(app,snapshot,date) }
                 catch(cancel: CancellationException) { throw cancel }
