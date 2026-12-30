@@ -31,6 +31,8 @@ class UnscrollViewModel @javax.inject.Inject constructor(application: Applicatio
     val week = _week.asStateFlow()
     private val _previousWeek=MutableStateFlow<List<Pair<LocalDate,UsageSnapshot>>>(emptyList())
     val previousWeek=_previousWeek.asStateFlow()
+    private val _month=MutableStateFlow<List<Pair<LocalDate,UsageSnapshot>>>(emptyList())
+    val month=_month.asStateFlow()
     private val _busy = MutableStateFlow(false)
     val busy = _busy.asStateFlow()
     private val _error = MutableStateFlow<String?>(null)
@@ -85,7 +87,7 @@ class UnscrollViewModel @javax.inject.Inject constructor(application: Applicatio
                 val date = LocalDate.now()
                 val snapshot = app.usage.read(date)
                 _today.value = snapshot
-                val days = (13 downTo 0).map { ago ->
+                val days = (34 downTo 0).map { ago ->
                     val day = date.minusDays(ago.toLong())
                     var value = if (ago == 0) snapshot else app.usage.read(day)
                     if(ago>0 && !value.historyAvailable) {
@@ -96,7 +98,8 @@ class UnscrollViewModel @javax.inject.Inject constructor(application: Applicatio
                     day to value
                 }
                 _week.value = days.takeLast(7)
-                _previousWeek.value=days.take(7)
+                _previousWeek.value=days.dropLast(7).takeLast(7)
+                _month.value=days.takeLast(date.dayOfMonth)
                 app.limits.checkpoint()
                 try { com.unscroll.app.widget.UnscrollWidgets.cacheUsage(app,snapshot,date) }
                 catch(cancel: CancellationException) { throw cancel }
