@@ -318,30 +318,28 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
             val selectedWeek=(0..6).map { selectedDay?.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.SUNDAY))?.plusDays(it.toLong()) }
                 .mapNotNull { date -> date?.let { d -> d to (allDays[d]?.second ?: UsageSnapshot()) } }
             val days=selectedWeek.filter { it.first<=LocalDate.now() && it.second.available && it.second.historyAvailable }
-            val average=if(days.isEmpty()) 0 else days.sumOf { it.second.totalMs }/days.size
+            val average=if(days.isEmpty()) 0L else days.sumOf { it.second.totalMs }/days.size
+            val selectedSnapshot=selectedDay?.let { date -> allDays[date]?.second }
+            val selectedApps=selectedSnapshot?.apps.orEmpty().sortedByDescending { it.durationMs }.take(7)
             ContentPanel {
                 Text("${selectedWeek.first().first.format(DateTimeFormatter.ofPattern("d MMM"))} – ${selectedWeek.last().first.format(DateTimeFormatter.ofPattern("d MMM"))}",style=MaterialTheme.typography.titleLarge)
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                    selectedWeek.forEach { (date,snapshot) ->
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                    month.forEach { (date,snapshot) ->
                         Column(horizontalAlignment=Alignment.CenterHorizontally) {
                             Text(date.format(DateTimeFormatter.ofPattern("EE")),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                            ChoicePill(date.dayOfMonth.toString(),date==selectedDay,{ if(date<=LocalDate.now()) selectedDay=date },Modifier.width(40.dp))
+                            ChoicePill(date.dayOfMonth.toString(),date==selectedDay,{ if(date<=LocalDate.now()) selectedDay=date },Modifier.width(48.dp))
                             if(snapshot.historyAvailable) Box(Modifier.size(5.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
                         }
                     }
                 }
-                Text("Daily average",style=MaterialTheme.typography.titleMedium)
-                Text(durationLabel(average.toLong()),style=MaterialTheme.typography.displayMedium)
-                val selectedIndex=selectedWeek.indexOfFirst { it.first==selectedDay }.coerceAtLeast(0)
-                UsageChart(selectedWeek.map { it.second.totalMs },selectedWeek.map { it.first.format(DateTimeFormatter.ofPattern("EE")) },
-                    selectedWeek.joinToString { "${it.first}: ${durationLabel(it.second.totalMs)}" },selectedIndex) { index ->
-                    selectedWeek.getOrNull(index)?.first?.takeIf { it<=LocalDate.now() }?.let { selectedDay=it }
-                }
-                Text("${days.size}/7 days recorded",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Selected day · app time",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                if(selectedApps.isNotEmpty()) UsageChart(selectedApps.map { it.durationMs },selectedApps.mapIndexed { index,_ -> (index+1).toString() },
+                    selectedApps.joinToString { "${it.label}: ${durationLabel(it.durationMs)}" })
             }
             selectedDay?.let { date ->
                 val snapshot=(month+week).firstOrNull { it.first==date }?.second
                 ContentPanel {
+                    Text(date.format(DateTimeFormatter.ofPattern("EEEE, MMM d")),style=MaterialTheme.typography.titleLarge)
                     when {
                         snapshot==null || !snapshot.available || !snapshot.historyAvailable -> EmptyState("No app history for this day","Android hasn’t provided these app details.")
                         snapshot.apps.isEmpty() -> EmptyState("No app usage recorded","No foreground app usage was recorded on this day.")
@@ -354,6 +352,13 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
                         }
                     }
                 }
+            }
+            ContentPanel {
+                Text("Daily average",style=MaterialTheme.typography.titleLarge)
+                Text(durationLabel(average),style=MaterialTheme.typography.displayMedium)
+                UsageChart(selectedWeek.map { it.second.totalMs },selectedWeek.map { it.first.format(DateTimeFormatter.ofPattern("EE")) },
+                    selectedWeek.joinToString { "${it.first}: ${durationLabel(it.second.totalMs)}" })
+                Text("${days.size} of ${selectedWeek.count { it.first<=LocalDate.now() }} elapsed days recorded",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }
             WeeklyComparison(week,previous)
             WeeklyHabitReview(week,previous,goal)
