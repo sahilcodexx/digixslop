@@ -130,7 +130,7 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
                         }
                     },
                     actions={
-                        if(route=="Today" || route=="Insights") IconButton(onClick=model::refresh,enabled=!busy,
+                        if(route=="Today" || route=="Insights") IconButton(onClick={model.refresh(true)},enabled=!busy,
                             modifier=Modifier.semantics { contentDescription=if(busy) "Refreshing usage" else "Refresh usage" }) {
                             if(busy) CircularProgressIndicator(Modifier.size(20.dp),strokeWidth=2.dp)
                             else Icon(Icons.Rounded.Refresh,null)
@@ -163,7 +163,7 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
                             }
                         ) {
                             composable("Today") { CompositionLocalProvider(LocalContentBottomPadding provides if(expanded) 24.dp else 112.dp) { TodayScreen(today,p,error,model::refresh,{nav.navigate("Focus")},{nav.navigate("All apps")},{nav.navigate("Limits")},{nav.navigate("Settings")},{nav.navigate("Insights")}) } }
-                            composable("Insights") { CompositionLocalProvider(LocalContentBottomPadding provides if(expanded) 24.dp else 112.dp) { val week by model.week.collectAsStateWithLifecycle(); val previous by model.previousWeek.collectAsStateWithLifecycle(); val month by model.month.collectAsStateWithLifecycle(); InsightsScreen(week,previous,month,today.available,p.goalMinutes) } }
+                            composable("Insights") { CompositionLocalProvider(LocalContentBottomPadding provides if(expanded) 24.dp else 112.dp) { InsightsScreen(model,today.available,p.goalMinutes) } }
                             composable("Limits") { CompositionLocalProvider(LocalContentBottomPadding provides if(expanded) 24.dp else 112.dp) { LimitsScreen(model) } }
                             composable("Focus") { CompositionLocalProvider(LocalContentBottomPadding provides if(expanded) 24.dp else 112.dp) { FocusScreen(model) } }
                             composable("App/{package}") { screen -> AppDetailsScreen(model,screen.arguments?.getString("package").orEmpty()) }
@@ -173,7 +173,7 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
                             composable("Permission health") { PermissionScreen(today.available) }
                             composable("Widgets") { com.unscroll.app.widget.WidgetScreen() }
                             composable("Privacy") { PrivacyScreen() }
-                            composable("Data management") { DataScreen() }
+                            composable("Data management") { DataScreen(model) }
                         }
                         }
                         androidx.compose.animation.AnimatedVisibility(visible=!expanded && route in destinations.map { it.route },
@@ -241,8 +241,8 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
             verticalArrangement=Arrangement.spacedBy(16.dp),content=content)
     }
 }
-@Composable private fun SectionTitle(title: String, action: String? = null,onClick: () -> Unit = {}) { Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) { Text(title,style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f)); if(action!=null) TextButton(shapes=ButtonDefaults.shapes(),onClick=onClick) { Text(action) } } }
-@Composable private fun AccessCard() {
+@Composable internal fun SectionTitle(title: String, action: String? = null,onClick: () -> Unit = {}) { Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) { Text(title,style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f)); if(action!=null) TextButton(shapes=ButtonDefaults.shapes(),onClick=onClick) { Text(action) } } }
+@Composable internal fun AccessCard() {
     val context = LocalContext.current
     Card(elevation=flatCardElevation(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceContainer),shape=MaterialTheme.shapes.large) { Column(Modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Icon(Icons.Rounded.QueryStats,null)
@@ -303,81 +303,12 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
         trailingContent={Text(durationLabel(app.durationMs),style=MaterialTheme.typography.titleMedium)},
         colors=ListItemDefaults.colors(containerColor=Color.Transparent))
 }
-@Composable private fun AppList(apps: List<AppUsage>) {
+@Composable internal fun AppList(apps: List<AppUsage>) {
     if(apps.isNotEmpty()) Surface(color=MaterialTheme.colorScheme.surfaceContainer,shape=MaterialTheme.shapes.large) {
         Column { apps.forEach { AppRow(it) } }
     }
 }
-@Composable private fun EmptyState(title: String,body: String) { Column(Modifier.fillMaxWidth().padding(vertical=24.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) { Text(title,style=MaterialTheme.typography.titleLarge); Text(body,color=MaterialTheme.colorScheme.onSurfaceVariant) } }
-@Composable private fun InsightsScreen(week: List<Pair<LocalDate,UsageSnapshot>>,previous: List<Pair<LocalDate,UsageSnapshot>>,month: List<Pair<LocalDate,UsageSnapshot>>,available: Boolean,goal: Int) {
-    ScreenColumn {
-        PageBanner("A little perspective.","Your week, one day at a time.",MaterialTheme.colorScheme.tertiaryContainer)
-        if(!available) AccessCard() else {
-            val allDays=(month+week).associateBy { it.first }
-            var selectedDay by remember(month) { mutableStateOf(LocalDate.now()) }
-            val selectedWeek=(0..6).map { selectedDay?.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.SUNDAY))?.plusDays(it.toLong()) }
-                .mapNotNull { date -> date?.let { d -> d to (allDays[d]?.second ?: UsageSnapshot()) } }
-            val days=selectedWeek.filter { it.first<=LocalDate.now() && it.second.available && it.second.historyAvailable }
-            val average=if(days.isEmpty()) 0L else days.sumOf { it.second.totalMs }/days.size
-            val selectedSnapshot=selectedDay?.let { date -> allDays[date]?.second }
-            val selectedApps=selectedSnapshot?.apps.orEmpty().sortedByDescending { it.durationMs }.take(7)
-            ContentPanel {
-                Text("${selectedWeek.first().first.format(DateTimeFormatter.ofPattern("d MMM"))} – ${selectedWeek.last().first.format(DateTimeFormatter.ofPattern("d MMM"))}",style=MaterialTheme.typography.titleLarge)
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                    month.forEach { (date,snapshot) ->
-                        Column(horizontalAlignment=Alignment.CenterHorizontally) {
-                            Text(date.format(DateTimeFormatter.ofPattern("EE")),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                            ChoicePill(date.dayOfMonth.toString(),date==selectedDay,{ if(date<=LocalDate.now()) selectedDay=date },Modifier.width(48.dp))
-                            if(snapshot.historyAvailable) Box(Modifier.size(5.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
-                        }
-                    }
-                }
-                Text("Selected day · app time",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                if(selectedApps.isNotEmpty()) UsageChart(selectedApps.map { it.durationMs },selectedApps.mapIndexed { index,_ -> (index+1).toString() },
-                    selectedApps.joinToString { "${it.label}: ${durationLabel(it.durationMs)}" })
-            }
-            selectedDay?.let { date ->
-                val snapshot=(month+week).firstOrNull { it.first==date }?.second
-                ContentPanel {
-                    Text(date.format(DateTimeFormatter.ofPattern("EEEE, MMM d")),style=MaterialTheme.typography.titleLarge)
-                    when {
-                        snapshot==null || !snapshot.available || !snapshot.historyAvailable -> EmptyState("No app history for this day","Android hasn’t provided these app details.")
-                        snapshot.apps.isEmpty() -> EmptyState("No app usage recorded","No foreground app usage was recorded on this day.")
-                        else -> {
-                            Text("${durationLabel(snapshot.totalMs)} total",style=MaterialTheme.typography.headlineMedium)
-                            val ordered=snapshot.apps.sortedByDescending { it.durationMs }
-                            var showAll by remember(date) { mutableStateOf(false) }
-                            AppList(if(showAll) ordered else ordered.take(3))
-                            if(ordered.size>3) TextButton(onClick={showAll=!showAll}) { Text(if(showAll) "Show less" else "Show all ${ordered.size} apps") }
-                        }
-                    }
-                }
-            }
-            ContentPanel {
-                Text("Daily average",style=MaterialTheme.typography.titleLarge)
-                Text(durationLabel(average),style=MaterialTheme.typography.displayMedium)
-                UsageChart(selectedWeek.map { it.second.totalMs },selectedWeek.map { it.first.format(DateTimeFormatter.ofPattern("EE")) },
-                    selectedWeek.joinToString { "${it.first}: ${durationLabel(it.second.totalMs)}" })
-                Text("${days.size} of ${selectedWeek.count { it.first<=LocalDate.now() }} elapsed days recorded",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            WeeklyComparison(week,previous)
-            WeeklyHabitReview(week,previous,goal)
-            val peak=week.flatMap { it.second.hourly.withIndex().toList() }.groupBy { it.index }.maxByOrNull { it.value.sumOf { v -> v.value } }
-            if(peak!=null && peak.value.sumOf { it.value }>0) ContentPanel(color=MaterialTheme.colorScheme.primaryContainer) {
-                Text("Your busiest hour",style=MaterialTheme.typography.titleMedium)
-                Text("${peak.key}:00",style=MaterialTheme.typography.headlineLarge)
-                Text("A good time to plan a little breathing room.",style=MaterialTheme.typography.bodyMedium)
-            }
-            SectionTitle("Apps taking your time")
-            val apps=week.flatMap { it.second.apps }.groupBy { it.packageName }.map { (_,apps) ->
-                apps.first().copy(durationMs=apps.sumOf { it.durationMs },openings=apps.sumOf { it.openings })
-            }.sortedByDescending { it.durationMs }.take(5)
-            if(apps.isEmpty()) EmptyState("No activity yet","Your app breakdown will appear here when Android has usage data.")
-            AppList(apps)
-            InfoDisclosure("About these numbers","Daily averages include today’s partial day. Android retains a limited event history; an empty day may mean no retained data rather than zero usage.")
-        }
-    }
-}
+@Composable internal fun EmptyState(title: String,body: String) { Column(Modifier.fillMaxWidth().padding(vertical=24.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) { Text(title,style=MaterialTheme.typography.titleLarge); Text(body,color=MaterialTheme.colorScheme.onSurfaceVariant) } }
 @Composable private fun AppsScreen(apps: List<AppUsage>) {
     var query by rememberSaveable { mutableStateOf("") }
     Column(Modifier.fillMaxSize().padding(horizontal=24.dp).padding(top=LocalContentTopPadding.current)) {
@@ -386,84 +317,6 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
         if(filtered.isEmpty()) EmptyState(if(query.isBlank()) "No usage yet" else "No matching apps",if(query.isBlank()) "App activity appears here after usage access is connected." else "Try another app name.")
         LazyColumn(Modifier.clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainer)) { items(filtered,key={it.packageName}) { Box(Modifier.animateItem(fadeInSpec=AppMotion.fastEffectsSpec(),placementSpec=AppMotion.defaultSpatialSpec(),fadeOutSpec=AppMotion.fastEffectsSpec())) { AppRow(it) } } }
     }
-}
-
-@Composable private fun FocusScreen(model: UnscrollViewModel) {
-    val preferences by model.preferences.collectAsStateWithLifecycle()
-    val apps by model.installed.collectAsStateWithLifecycle()
-    var choosingApps by rememberSaveable { mutableStateOf(false) }
-    val clock by model.clock.collectAsStateWithLifecycle()
-    val history by model.history.collectAsStateWithLifecycle()
-    var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
-    LaunchedEffect(clock) { now=SystemClock.elapsedRealtime(); while(clock.running) { delay(1000); now=SystemClock.elapsedRealtime() } }
-    val remaining=clock.remaining(now,model.boot)
-    LaunchedEffect(remaining,clock.running) { if(clock.running && remaining==0L) model.finishFocus(true) }
-    var minutes by rememberSaveable { mutableIntStateOf(25) }
-    val active=clock.remainingMs>0
-    ScreenColumn {
-        ContentPanel(color=MaterialTheme.colorScheme.secondaryContainer) {
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                    Text(if(active) "One thing at a time." else "A little time for you.",style=MaterialTheme.typography.headlineMedium)
-                    Text(if(active) if(clock.running) "Focusing" else "Paused" else "Choose your quiet time",style=MaterialTheme.typography.bodyMedium)
-                }
-                Flower(Modifier.size(76.dp,88.dp),active=active && clock.running)
-            }
-            val focusEffects=MaterialTheme.motionScheme.fastEffectsSpec<Float>()
-            AnimatedContent(active,transitionSpec={
-                fadeIn(focusEffects).togetherWith(fadeOut(focusEffects)).using(null)
-            },label="Focus session state") { sessionActive ->
-            Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(16.dp)) {
-            if(sessionActive) {
-                Text("%02d:%02d".format(remaining/60_000,(remaining/1000)%60),style=MaterialTheme.typography.displayLarge,
-                    modifier=Modifier.fillMaxWidth().padding(vertical=24.dp),textAlign=TextAlign.Center)
-                Button(colors=cardButtonColors(),elevation=null,shapes=ButtonDefaults.shapes(),onClick=model::toggleFocus,modifier=Modifier.fillMaxWidth().heightIn(min=56.dp)) {
-                    AnimatedContent(clock.running,transitionSpec={fadeIn(focusEffects).togetherWith(fadeOut(focusEffects))},label="Focus action") { running ->
-                        Row(verticalAlignment=Alignment.CenterVertically) {
-                            Icon(if(running) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,null)
-                            Spacer(Modifier.width(8.dp)); Text(if(running) "Pause session" else "Resume session")
-                        }
-                    }
-                }
-                TextButton(colors=ButtonDefaults.textButtonColors(contentColor=LocalContentColor.current),onClick={model.finishFocus(false)},modifier=Modifier.align(Alignment.CenterHorizontally)) { Text("End session") }
-            } else {
-                Box(Modifier.padding(vertical=16.dp)) {
-                    MinuteStepper(minutes,5..120,5,"focus duration",{minutes=it},display=minutes.toString(),unit="minutes",valueStyle=MaterialTheme.typography.displayLarge)
-                }
-                Row(Modifier.fillMaxWidth().selectableGroup(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    listOf(25,50,90).forEach { value -> ChoicePill("$value min",minutes==value,{minutes=value},Modifier.weight(1f)) }
-                }
-                Button(colors=cardButtonColors(),elevation=null,shapes=ButtonDefaults.shapes(),onClick={model.startFocus(minutes)},modifier=Modifier.fillMaxWidth().heightIn(min=56.dp)) {
-                    Icon(Icons.Rounded.PlayArrow,null); Spacer(Modifier.width(8.dp)); Text("Begin focus")
-                }
-            }
-            }
-            }
-        }
-        preferences?.let { p ->
-            ContentPanel {
-                Text(if(p.focusApps.isEmpty()) "Timer only" else "${p.focusApps.size} focus apps selected",style=MaterialTheme.typography.titleMedium)
-                TextButton(enabled=!active,onClick={choosingApps=true}) { Text("Choose focus apps") }
-                if(p.focusApps.isNotEmpty() && !blockingEnabled()) Text("Connect blocking in Limits to restrict these apps.",style=MaterialTheme.typography.bodySmall)
-                if(active) Text("End this session to change its app selection.",style=MaterialTheme.typography.bodySmall)
-            }
-        }
-        InfoDisclosure("About focus sessions","Your timer continues outside Unscroll. Selected apps are blocked while the timer runs; pausing releases the focus restriction. Other limits still apply. Optional completion reminders are in Settings.")
-        SectionTitle("Time well spent")
-        if(history.isEmpty()) ContentPanel {
-            Text("Your first moment awaits",style=MaterialTheme.typography.titleMedium)
-            Text("Finish a session to start your history.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        if(history.isNotEmpty()) Surface(color=MaterialTheme.colorScheme.surfaceContainer,shape=MaterialTheme.shapes.large) { Column {
-        history.take(10).forEach { session ->
-            ListItem(headlineContent={Text(session.label)},supportingContent={Text(java.time.Instant.ofEpochMilli(session.endedAt).atZone(java.time.ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("d MMM, HH:mm")))},
-                trailingContent={Text(durationLabel(session.durationMs))},leadingContent={Icon(Icons.Rounded.CheckCircle,null)},
-                colors=ListItemDefaults.colors(containerColor=Color.Transparent))
-        }
-        } }
-    }
-    if(choosingApps) preferences?.let { p -> AppSelectionSheet(apps,p.focusApps,{choosingApps=false}) { model.update(p.copy(focusApps=it)); choosingApps=false } }
-
 }
 @Composable private fun SettingsScreen(p: Preferences,update: (Preferences)->Unit,usage: Boolean,widgets: () -> Unit,health: () -> Unit,privacy: () -> Unit,data: () -> Unit,habits: () -> Unit) {
     ScreenColumn {
@@ -495,13 +348,18 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
             SettingsLink("Privacy",Icons.Rounded.Lock,privacy,"How your data stays on this phone")
             SettingsLink("Backups & data",Icons.Rounded.Storage,data,"Export, restore or start fresh")
         }
-        Text("Unscroll 0.1.0",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.align(Alignment.CenterHorizontally).padding(8.dp))
+        Text("digixslop 0.1.0",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.align(Alignment.CenterHorizontally).padding(8.dp))
     }
 }
-@Composable internal fun blockingEnabled(): Boolean {
-    val context=LocalContext.current
-    val enabled=Settings.Secure.getString(context.contentResolver,Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
-    return enabled.split(':').any { it.contains("${context.packageName}/") && it.contains("BlockingService") }
+@Composable internal fun blockingEnabled(): Boolean = com.unscroll.app.service.isBlockingServiceEnabled(LocalContext.current)
+@Composable private fun StatusRow(icon: ImageVector,title: String,detail: String?=null) {
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+        Icon(icon,null,Modifier.size(20.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.weight(1f)) {
+            Text(title,style=MaterialTheme.typography.titleMedium)
+            detail?.let { Text(it,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+    }
 }
 @Composable private fun PermissionScreen(usage: Boolean) {
     val context=LocalContext.current
@@ -509,16 +367,12 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
     ScreenColumn {
         PageBanner("You’re in control.","Connect only what you need.",MaterialTheme.colorScheme.primaryContainer)
         ContentPanel {
-            Text("Usage access",style=MaterialTheme.typography.titleLarge)
-            Text(if(usage) "Connected" else "Not connected",style=MaterialTheme.typography.labelLarge)
-            Text("Needed for real app-time insights and daily limits.",style=MaterialTheme.typography.bodyMedium)
+            StatusRow(if(usage) Icons.Rounded.CheckCircle else Icons.Rounded.QueryStats,"Usage access",if(usage) "Connected" else "Off · needed for stats & daily limits")
             Button(elevation=null,onClick={context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))}) {Text("Manage usage access")}
         }
         ContentPanel {
-            Text("App blocking",style=MaterialTheme.typography.titleLarge)
-            Text(if(blocking) "Enabled" else "Off",style=MaterialTheme.typography.labelLarge)
-            Text("Optional. Set it up from Limits after reviewing the disclosure.",style=MaterialTheme.typography.bodyMedium)
-            Text("To turn it off, open Android Settings → Accessibility → Unscroll app blocking. Unscroll and system settings stay accessible.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            StatusRow(if(blocking) Icons.Rounded.CheckCircle else Icons.Rounded.Lock,"App blocking",if(blocking) "Enabled" else "Off · optional")
+            Text("Manage in Android Settings → Accessibility → digixslop app blocking.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
         LauncherRestrictionSettings()
     }
@@ -526,17 +380,11 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
 @Composable private fun PrivacyScreen() { ScreenColumn {
     PageBanner("Private stays private.","No account. No tracking.",MaterialTheme.colorScheme.tertiaryContainer)
     ContentPanel {
-        Text("On this phone",style=MaterialTheme.typography.titleLarge)
-        Text("Your app usage, limits, preferences and focus history live in this phone’s private app storage. There is no server, analytics SDK or Internet permission.",style=MaterialTheme.typography.bodyMedium)
-        Text("Permissions",style=MaterialTheme.typography.titleMedium)
-        Text("Usage access supplies app activity events. Optional Accessibility access receives package/window changes only. Unscroll never requests screen content, passwords, messages or screenshots.",style=MaterialTheme.typography.bodyMedium)
+        StatusRow(Icons.Rounded.PhoneAndroid,"On-device storage","No server, analytics, or Internet permission")
+        StatusRow(Icons.Rounded.VisibilityOff,"No screen content","Package changes only — no texts or passwords")
+        StatusRow(Icons.Rounded.CloudOff,"Cloud backup off","Local JSON/CSV backups are unencrypted")
     }
-    ContentPanel {
-        Text("Backups & deletion",style=MaterialTheme.typography.titleLarge)
-        Text("Android cloud backup is disabled. Data management lets you save a JSON backup, restore, export CSV or delete local data. Backups are unencrypted; store them privately.",style=MaterialTheme.typography.bodyMedium)
-        Text("Android retains separate usage events and may provide them again after local history deletion.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-    Text("Usage totals and openings are estimates. Blocking relies on Android permissions and can always be disabled. This preview has not been certified for Google Play distribution.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    InfoDisclosure("How permissions & deletion work","Usage access supplies app activity events. Optional Accessibility access sees package/window changes only. Android retains its own recent events and may restore deleted local history on refresh. Totals are estimates.")
 } }
 
 // Fixtures are confined to previews; production dashboards always use Android usage data.

@@ -1,14 +1,22 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 package com.unscroll.app.ui
 
 import android.content.ComponentName
 import android.os.Build
 import android.app.StatusBarManager
 import android.graphics.drawable.Icon
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -17,6 +25,7 @@ import com.unscroll.app.data.*
 import com.unscroll.app.domain.*
 import com.unscroll.app.service.FocusTileService
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 
 /** Content priority: habits and chosen apps, breaks, bedtime, then essential-app exclusions. */
 @Composable internal fun HabitScreen(model: UnscrollViewModel) {
@@ -54,29 +63,29 @@ import java.time.LocalDate
         }
         ContentPanel {
             Text("Bedtime routine",style=MaterialTheme.typography.titleLarge)
-            PreferenceSwitch("Quiet evenings","Restrict your selected apps every night",p.bedtime) { save(p.copy(bedtime=it)) }
+            PreferenceSwitch("Quiet evenings","Restrict selected apps nightly",p.bedtime) { save(p.copy(bedtime=it)) }
             if(p.bedtime) {
-                OutlinedButton(onClick={time(true)}) { Text("Bedtime  ${"%02d:%02d".format(p.start/60,p.start%60)}") }
-                OutlinedButton(onClick={time(false)}) { Text("Wake up  ${"%02d:%02d".format(p.end/60,p.end%60)}") }
-                Text("A reminder arrives about 5 minutes before bedtime when notifications are allowed. Android may delay it.",style=MaterialTheme.typography.bodySmall)
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick={time(true)},modifier=Modifier.weight(1f)) { Text("Start  ${"%02d:%02d".format(p.start/60,p.start%60)}") }
+                    OutlinedButton(onClick={time(false)},modifier=Modifier.weight(1f)) { Text("End  ${"%02d:%02d".format(p.end/60,p.end%60)}") }
+                }
             }
         }
         ContentPanel {
             Text("Essential apps",style=MaterialTheme.typography.titleLarge)
-            PreferenceSwitch("Protect payment apps","Keep supported payment apps outside restrictions",p.safePayments) { if(it) save(p.copy(safePayments=true)) else paymentConfirm=true }
-            Text("Includes GPay, Google Wallet, PhonePe, Paytm, PayPal and BHIM. Add your bank or other essentials below.",style=MaterialTheme.typography.bodySmall)
+            PreferenceSwitch("Protect payment apps","Keep GPay, PhonePe, Wallet & UPI safe",p.safePayments) { if(it) save(p.copy(safePayments=true)) else paymentConfirm=true }
             OutlinedButton(enabled=!loading,onClick={picker="excluded"}) { Text("Always allowed (${p.excluded.size})") }
-            Text("Calls, Settings, your launcher and keyboard always stay available.",style=MaterialTheme.typography.bodySmall)
+            Text("Calls, Settings, launcher & keyboard stay open.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
         ContentPanel {
-            Text("Focus from Quick Settings",style=MaterialTheme.typography.titleLarge)
-            Text("Tap the Focus tile to start 25 minutes or pause and resume your current session.",style=MaterialTheme.typography.bodyMedium)
+            Text("Quick Settings tile",style=MaterialTheme.typography.titleLarge)
             if(Build.VERSION.SDK_INT>=33) {
                 Button(onClick={ context.getSystemService(StatusBarManager::class.java).requestAddTileService(
-                    ComponentName(context,FocusTileService::class.java),"Unscroll Focus",
+                    ComponentName(context,FocusTileService::class.java),"digixslop Focus",
                     Icon.createWithResource(context,com.unscroll.app.R.drawable.ic_focus_tile),context.mainExecutor) {} }) { Text("Add Focus tile") }
-            } else Text("Swipe down twice, edit your tiles, then add Unscroll Focus.",style=MaterialTheme.typography.bodySmall)
+            } else Text("Edit Quick Settings → add digixslop Focus.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        InfoDisclosure("About habits","Bedtime reminds ~5m early (Android may delay). Payment protection includes GPay, Google Wallet, PhonePe, Paytm, PayPal and BHIM. The Focus tile toggles a 25m session.")
     }
     if(picker!=null) {
         val exclusion=picker=="excluded"
@@ -107,10 +116,14 @@ import java.time.LocalDate
     val settings by app.habits.settings.collectAsStateWithLifecycle()
     val revision by app.habits.events.collectAsStateWithLifecycle()
     var now by remember { mutableLongStateOf(android.os.SystemClock.elapsedRealtime()) }
-    LaunchedEffect(revision) { while(true) { now=android.os.SystemClock.elapsedRealtime();kotlinx.coroutines.delay(1000) } }
     val focusActive=clock.running && clock.remaining(now,app.boot)>0
     val safe=com.unscroll.app.service.protectedPackages(app)
     val candidates=(rules.flatMap { it.packages() } + if(focusActive) prefs?.focusApps.orEmpty() else emptySet()) + if(settings.asleep(java.time.ZonedDateTime.now())) settings.apps else emptySet()
+    val hasActiveBreak=candidates.any { app.habits.breakUntil(it)!=null }
+    LaunchedEffect(revision,hasActiveBreak) {
+        now=android.os.SystemClock.elapsedRealtime()
+        while(hasActiveBreak) { kotlinx.coroutines.delay(1000); now=android.os.SystemClock.elapsedRealtime() }
+    }
     installed.filter { it.packageName in candidates && it.packageName !in safe && (restrictedApp(it.packageName,rules,usage) || focusActive && it.packageName in prefs?.focusApps.orEmpty() || it.packageName in settings.apps && settings.asleep(java.time.ZonedDateTime.now())) }.forEach { row ->
         Text(row.label,style=MaterialTheme.typography.titleSmall)
         val granted=app.habits.breakUntil(row.packageName)
@@ -122,18 +135,69 @@ import java.time.LocalDate
     }
 }
 
-@Composable internal fun WeeklyHabitReview(week: List<Pair<LocalDate,UsageSnapshot>>,previous: List<Pair<LocalDate,UsageSnapshot>>,goal: Int) {
-    val review=weeklyReview(week,previous,goal,LocalDate.now())
+@Composable internal fun WeeklyHabitReview(
+    week: List<Pair<LocalDate,UsageSnapshot>>,
+    previous: List<Pair<LocalDate,UsageSnapshot>>,
+    goal: Int,
+    onTryFocus: () -> Unit = {}
+) {
+    val today=LocalDate.now()
+    val review=weeklyReview(week,previous,goal,today)
+    val ink=LocalContentColor.current
+    val goalMs=goal*60_000L
     ContentPanel(color=MaterialTheme.colorScheme.secondaryContainer) {
-        Text("Your weekly review",style=MaterialTheme.typography.titleLarge)
-        if(review.recordedDays==0) Text("Your review appears after your first complete day of recorded usage.",style=MaterialTheme.typography.bodyMedium)
-        else {
-            Text("${review.goalDays} days within your goal",style=MaterialTheme.typography.headlineSmall)
-            Text("Across ${review.recordedDays} recorded, completed days.",style=MaterialTheme.typography.bodySmall)
-            review.savedMs?.let { saved -> Text(if(saved>0) "${durationLabel(saved)} less than the same days last week" else if(saved<0) "${durationLabel(-saved)} more than the same days last week" else "The same usage as last week",style=MaterialTheme.typography.bodyMedium) }
-            review.topApp?.let { Text("Your biggest distraction: $it",style=MaterialTheme.typography.bodyMedium) }
-            Text(if(review.goalDays>0) "A little more room for you. Every balanced day counts." else "A fresh chance tomorrow. Small changes count.",style=MaterialTheme.typography.bodyMedium)
-            Text("Next week: try one 25-minute focus session each day.",style=MaterialTheme.typography.bodyMedium)
+        Text("Weekly review",style=MaterialTheme.typography.titleLarge)
+        if(review.recordedDays==0) {
+            Text("Unlocks after 1 full day",style=MaterialTheme.typography.bodyMedium,color=ink.copy(alpha=.75f))
+        } else {
+            Row(verticalAlignment=Alignment.Bottom,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                Text("${review.goalDays} / ${review.recordedDays}",style=MaterialTheme.typography.displayMedium)
+                Text("days in goal",style=MaterialTheme.typography.bodyMedium,color=ink.copy(alpha=.75f),modifier=Modifier.padding(bottom=8.dp))
+            }
+            if(week.size==7) {
+                val dayFmt=DateTimeFormatter.ofPattern("EEEEE")
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                    week.forEach { (date,snap) ->
+                        val complete=date.isBefore(today) && snap.available && snap.historyAvailable
+                        val met=complete && snap.totalMs<=goalMs
+                        Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                            Box(
+                                Modifier.fillMaxWidth().height(8.dp).clip(CircleShape)
+                                    .background(when {
+                                        met -> ink
+                                        complete -> ink.copy(alpha=.28f)
+                                        else -> ink.copy(alpha=.10f)
+                                    })
+                            )
+                            Text(date.format(dayFmt),style=MaterialTheme.typography.labelSmall,color=ink.copy(alpha=.72f))
+                        }
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                review.savedMs?.let { saved ->
+                    val less=saved>0L
+                    Surface(color=ink.copy(alpha=.10f),shape=CircleShape) {
+                        Row(Modifier.padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                            if(saved!=0L) Icon(if(less) Icons.Rounded.ArrowDownward else Icons.Rounded.ArrowUpward,null,Modifier.size(16.dp))
+                            Text(if(saved==0L) "Same" else durationLabel(kotlin.math.abs(saved)),style=MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                }
+                review.topApp?.let { name ->
+                    Surface(color=ink.copy(alpha=.10f),shape=CircleShape,modifier=Modifier.weight(1f,fill=false)) {
+                        Row(Modifier.padding(start=6.dp,end=12.dp,top=4.dp,bottom=4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                            review.topAppPackage?.let { AppIcon(it,name,size=24.dp) }
+                            Text(name,style=MaterialTheme.typography.labelLarge,maxLines=1)
+                        }
+                    }
+                }
+            }
+            Button(colors=cardButtonColors(),elevation=null,shapes=ButtonDefaults.shapes(),onClick=onTryFocus,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) {
+                Text("Try 25m focus")
+                Spacer(Modifier.width(8.dp))
+                Icon(Icons.AutoMirrored.Rounded.ArrowForward,null,Modifier.size(18.dp))
+            }
         }
     }
 }

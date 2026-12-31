@@ -167,7 +167,7 @@ internal fun individualAppLimit(rules: List<LimitEntity>,packageName: String): L
         }
         item { Text("Essential system apps stay accessible.",style=MaterialTheme.typography.bodySmall) }
     }
-    if(disclosure) AlertDialog(containerColor=MaterialTheme.colorScheme.surfaceContainer,onDismissRequest={disclosure=false},title={Text("Optional app-blocking access")},text={Text("Unscroll uses Android Accessibility to detect app changes and show your blocking screen. It does not read screen content, messages, passwords or screenshots. All data stays on this device. You can disable the service in Android Settings at any time.")},confirmButton={TextButton(onClick={disclosure=false; context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))}) { Text("Agree and open settings") }},dismissButton={TextButton(onClick={disclosure=false}) { Text("Not now") }})
+    if(disclosure) AlertDialog(containerColor=MaterialTheme.colorScheme.surfaceContainer,onDismissRequest={disclosure=false},title={Text("Optional app-blocking access")},text={Text("digixslop uses Android Accessibility to detect app changes and show your blocking screen. It does not read screen content, messages, passwords or screenshots. All data stays on this device. You can disable the service in Android Settings at any time.")},confirmButton={TextButton(onClick={disclosure=false; context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))}) { Text("Agree and open settings") }},dismissButton={TextButton(onClick={disclosure=false}) { Text("Not now") }})
     if((editingId==null || editor!=null) && (selectedPackage!=null || editor!=null || advancedPackages.isNotEmpty())) {
         LimitEditor(editor,apps,model,::closeEditor,
             initialPackages=selectedPackage?.let { setOf(it) } ?: advancedPackages,
@@ -179,7 +179,7 @@ internal fun individualAppLimit(rules: List<LimitEntity>,packageName: String): L
     removing?.let { rule -> AlertDialog(containerColor=MaterialTheme.colorScheme.surfaceContainer,onDismissRequest={removing=null},title={Text("Remove ${rule.label}?")},text={Text("This limit will be removed. Other restrictions still apply.")},confirmButton={Button(onClick={model.deleteLimit(rule.id); removing=null},colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error,contentColor=MaterialTheme.colorScheme.onError)) { Text("Remove limit") }},dismissButton={TextButton(onClick={removing=null}) { Text("Cancel") }}) }
 }
 
-@Composable private fun LimitEditor(rule: LimitEntity?,apps: List<AppUsage>,model: UnscrollViewModel,dismiss: ()->Unit,initialPackages: Set<String>,initialMode: String,simple: Boolean,saved: ()->Unit) {
+@Composable internal fun LimitEditor(rule: LimitEntity?,apps: List<AppUsage>,model: UnscrollViewModel,dismiss: ()->Unit,initialPackages: Set<String>,initialMode: String,simple: Boolean,saved: ()->Unit) {
     var selected by rememberSaveable { mutableStateOf(rule?.packages() ?: initialPackages) }
     var title by rememberSaveable { mutableStateOf(rule?.label ?: "") }
     var mode by rememberSaveable { mutableStateOf(rule?.mode ?: initialMode) }
