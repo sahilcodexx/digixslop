@@ -2,11 +2,11 @@ package com.unscroll.app.domain
 
 import java.time.*
 
-data class AppUsage(val packageName: String, val label: String, val durationMs: Long, val openings: Int)
+data class AppUsage(val packageName: String, val label: String, val durationMs: Long, val openings: Int, val category: String = "Other")
 data class UsageSnapshot(val apps: List<AppUsage> = emptyList(), val hourly: List<Long> = List(24) { 0L }, val unlocks: Int = 0, val available: Boolean = false, val historyAvailable: Boolean = false) {
     val totalMs: Long get() = apps.sumOf { it.durationMs }
 }
-data class ForegroundEvent(val packageName: String, val at: Long, val resumed: Boolean)
+data class ForegroundEvent(val packageName: String, val at: Long, val resumed: Boolean, val screenOff: Boolean = false)
 data class UsageSession(val packageName: String, val start: Long, val end: Long)
 
 /** Reconstruct one foreground stream; repeated resume/pause events cannot double count time.
@@ -23,7 +23,8 @@ object SessionAggregator {
             active?.let { if (until > from) result += UsageSession(it, from, until) }
         }
         events.distinct().sortedBy { it.at }.filter { it.at <= end }.forEach { event ->
-            if (event.resumed) {
+            if (event.screenOff) { close(event.at); active = null }
+            else if (event.resumed) {
                 if (active != event.packageName) { close(event.at); active = event.packageName; since = event.at }
             } else if (event.packageName == active) { close(event.at); active = null }
         }
@@ -94,3 +95,23 @@ fun accumulatedUsage(previous: Long,increment: Long): Long {
     require(previous>=0 && increment>=0)
     return if(Long.MAX_VALUE-previous<increment) Long.MAX_VALUE else previous+increment
 }
+
+fun daysMaskToSet(days: Int): Set<DayOfWeek> = DayOfWeek.entries.filter { days and (1 shl (it.value - 1)) != 0 }.toSet()
+
+fun weekStart(date: LocalDate): LocalDate =
+    date.with(java.time.temporal.TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY))
+
+fun weekDates(sunday: LocalDate): List<LocalDate> = (0L..6L).map(sunday::plusDays)
+
+/** Never let a pruned partial Android read overwrite a fuller saved past day. */
+fun shouldReplaceStoredDay(day: LocalDate, today: LocalDate, incoming: UsageSnapshot, storedTotalMs: Long): Boolean = when {
+    !incoming.available -> false
+    day >= today -> incoming.historyAvailable || storedTotalMs == 0L
+    else -> incoming.historyAvailable && incoming.totalMs >= storedTotalMs
+}
+
+fun categoryTotals(apps: List<AppUsage>): List<Pair<String, Long>> =
+    apps.filter { it.durationMs > 0L }
+        .groupBy { it.category.ifBlank { "Other" } }
+        .map { (category, rows) -> category to rows.sumOf { it.durationMs } }
+        .sortedByDescending { it.second }
