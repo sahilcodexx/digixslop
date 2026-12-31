@@ -11,6 +11,13 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
 
+internal fun validateBackupPreferences(theme: String, goal: Int, retentionDays: Int, scheduleDays: Int, scheduleStart: Int, scheduleEnd: Int) {
+    require(theme in setOf("system","light","dark"))
+    require(goal in 30..480)
+    require(retentionDays in setOf(0,90,180,365))
+    require(scheduleDays in 1..127 && scheduleStart in 0..1439 && scheduleEnd in 0..1439 && scheduleStart!=scheduleEnd)
+}
+
 /** Versioned, local SAF backups. Validate the complete document before touching live data. */
 class DataManager(private val context: Context,private val database: UnscrollDatabase,
     private val preferences: PreferenceStore,private val focus: FocusController,private val ruleStore: LimitStore?=null,private val habits: HabitStore?=null,private val changed: suspend () -> Unit = {}) {
@@ -28,7 +35,7 @@ class DataManager(private val context: Context,private val database: UnscrollDat
         } else {
             val p=preferences.values.first()
             JSONObject().put("version",2).put("exportedAt",System.currentTimeMillis())
-                .put("preferences",JSONObject().put("theme",p.theme).put("dynamic",p.dynamic).put("black",p.trueBlack).put("goal",p.goalMinutes).put("focusApps",JSONArray(p.focusApps.toList())).put("limitReminders",p.limitReminders).put("focusReminder",p.focusReminder))
+                .put("preferences",JSONObject().put("theme",p.theme).put("dynamic",p.dynamic).put("black",p.trueBlack).put("goal",p.goalMinutes).put("focusApps",JSONArray(p.focusApps.toList())).put("limitReminders",p.limitReminders).put("focusReminder",p.focusReminder).put("retentionDays",p.retentionDays).put("focusScheduleEnabled",p.focusScheduleEnabled).put("focusScheduleDays",p.focusScheduleDays).put("focusScheduleStart",p.focusScheduleStart).put("focusScheduleEnd",p.focusScheduleEnd))
                 .put("usage",JSONArray().apply { dao.allUsage().forEach { put(JSONObject().put("date",it.date).put("package",it.packageName).put("label",it.label).put("duration",it.durationMs).put("openings",it.openings)) } })
                 .put("limits",JSONArray().apply { dao.allLimits().forEach { put(JSONObject().put("package",it.packageName).put("label",it.label).put("minutes",it.minutes).put("enabled",it.enabled).put("mode",it.mode).put("members",it.members).put("days",it.days).put("startMinute",it.startMinute).put("endMinute",it.endMinute).put("usedMs",it.usedMs)) } })
                 .put("focus",JSONArray().apply { dao.allFocus().forEach { put(JSONObject().put("endedAt",it.endedAt).put("duration",it.durationMs).put("label",it.label).put("completed",it.completed)) } }).toString(2)
@@ -71,19 +78,32 @@ class DataManager(private val context: Context,private val database: UnscrollDat
         }
         val restoredFocus=rows("focus",100000).map { o -> val duration=o.getLong("duration"); val ended=o.getLong("endedAt"); require(duration in 0..86_400_000 && ended>0); FocusEntity(endedAt=ended,durationMs=duration,label=text(o,"label"),completed=o.getBoolean("completed")) }
         val p=root.getJSONObject("preferences")
-        val theme=p.getString("theme"); require(theme in setOf("system","light","dark"))
-        val goal=p.getInt("goal"); require(goal in 30..480)
+        val theme=p.getString("theme")
+        val goal=p.getInt("goal")
+        val retentionDays=if(version==2 && p.has("retentionDays")) p.getInt("retentionDays") else 0
+        val scheduleEnabled=version==2 && p.optBoolean("focusScheduleEnabled",false)
+        val scheduleDays=if(version==2 && p.has("focusScheduleDays")) p.getInt("focusScheduleDays") else 31
+        val scheduleStart=if(version==2 && p.has("focusScheduleStart")) p.getInt("focusScheduleStart") else 9*60
+        val scheduleEnd=if(version==2 && p.has("focusScheduleEnd")) p.getInt("focusScheduleEnd") else 12*60
+        validateBackupPreferences(theme,goal,retentionDays,scheduleDays,scheduleStart,scheduleEnd)
         val focusApps=if(version==2) p.getJSONArray("focusApps").let { a -> require(a.length()<=100); (0 until a.length()).map { a.getString(it).also { pkg -> require(validPackage(pkg) && pkg!=context.packageName) } }.toSet() } else emptySet()
         val restoredPreferences=Preferences(true,p.getBoolean("dynamic"),theme,p.getBoolean("black"),goal,focusApps,
-            if(version==2) p.getBoolean("limitReminders") else false,if(version==2) p.getBoolean("focusReminder") else false)
+            if(version==2) p.getBoolean("limitReminders") else false,if(version==2) p.getBoolean("focusReminder") else false,
+            retentionDays,scheduleEnabled,scheduleDays,scheduleStart,scheduleEnd)
         editData {
-        database.withTransaction {
-            dao.clearUsage(); dao.clearLimits(); dao.clearFocus()
-            dao.upsertUsage(usage); limits.forEach { dao.saveLimit(it) }; restoredFocus.forEach { dao.saveFocus(it) }
+            // Stop any active timer before touching Room so a crash mid-restore never leaves stale focus running.
+            preferences.saveFocus(com.unscroll.app.domain.FocusClock(0,0,-1,false))
+            database.withTransaction {
+                dao.clearUsage(); dao.clearLimits(); dao.clearFocus()
+                dao.upsertUsage(usage); limits.forEach { dao.saveLimit(it) }; restoredFocus.forEach { dao.saveFocus(it) }
+            }
+            preferences.update(restoredPreferences)
         }
-        preferences.update(restoredPreferences)
-        preferences.saveFocus(com.unscroll.app.domain.FocusClock(0,0,-1,false))
-        }
+        changed()
+    }
+    suspend fun applyRetention(days: Int)=withContext(Dispatchers.IO) {
+        require(days in setOf(0,90,180,365))
+        if(days>0) editData { dao.deleteBefore(LocalDate.now().minusDays(days.toLong()).toString()) }
         changed()
     }
     private suspend fun editData(action: suspend ()->Unit) {

@@ -33,6 +33,8 @@ class UnscrollViewModel @javax.inject.Inject constructor(application: Applicatio
     val previousWeek=_previousWeek.asStateFlow()
     private val _month=MutableStateFlow<List<Pair<LocalDate,UsageSnapshot>>>(emptyList())
     val month=_month.asStateFlow()
+    private val _daySnapshots=MutableStateFlow<Map<LocalDate,UsageSnapshot>>(emptyMap())
+    val daySnapshots=_daySnapshots.asStateFlow()
     private val _busy = MutableStateFlow(false)
     val busy = _busy.asStateFlow()
     private val _error = MutableStateFlow<String?>(null)
@@ -67,7 +69,7 @@ class UnscrollViewModel @javax.inject.Inject constructor(application: Applicatio
                 AppUsage(info.activityInfo.packageName, info.loadLabel(app.packageManager).toString(), 0, 0)
             }.distinctBy { it.packageName }.filter { it.packageName !in protected }.sortedBy { it.label.lowercase() }
             } catch(cancel: CancellationException) { throw cancel }
-            catch(_: Exception) { _error.value="Couldn’t read installed apps. Reopen Unscroll to try again." }
+            catch(_: Exception) { _error.value="Couldn’t read installed apps. Reopen digixslop to try again." }
             finally { installedLoading.value=false }
         }
     }
@@ -78,7 +80,19 @@ class UnscrollViewModel @javax.inject.Inject constructor(application: Applicatio
         mutate { app.focus.reconcile() }
     }
 
-    fun refresh() {
+    private suspend fun readStoredRange(from: LocalDate, to: LocalDate): Map<LocalDate, UsageSnapshot> {
+        val rows=app.database.dao().usage(from.toString(),to.toString()).first().groupBy { LocalDate.parse(it.date) }
+        return rows.mapValues { (_, list) ->
+            UsageSnapshot(
+                apps=list.map { AppUsage(it.packageName,it.label,it.durationMs,it.openings,app.usage.categoryOf(it.packageName)) },
+                available=true,historyAvailable=true
+            )
+        }
+    }
+
+    fun refresh() = refresh(false)
+
+    fun refresh(forceHistory: Boolean) {
         if (refreshJob?.isActive == true) return
         refreshJob = viewModelScope.launch {
             _busy.value = true; _error.value = null
@@ -87,22 +101,44 @@ class UnscrollViewModel @javax.inject.Inject constructor(application: Applicatio
                 val date = LocalDate.now()
                 val snapshot = app.usage.read(date)
                 _today.value = snapshot
-                val days = (34 downTo 0).map { ago ->
-                    val day = date.minusDays(ago.toLong())
-                    var value = if (ago == 0) snapshot else app.usage.read(day)
-                    if(ago>0 && !value.historyAvailable) {
-                        val stored=app.database.dao().usage(day.toString(),day.toString()).first()
-                        if(stored.isNotEmpty()) value=UsageSnapshot(apps=stored.map { AppUsage(it.packageName,it.label,it.durationMs,it.openings) },available=value.available,historyAvailable=true)
+                val currentSunday = weekStart(date)
+                val from = minOf(currentSunday.minusDays(7), date.minusDays(13))
+                val storedByDay = readStoredRange(from, date)
+                val merged = _daySnapshots.value.toMutableMap()
+                val span = generateSequence(from) { it.plusDays(1) }.takeWhile { !it.isAfter(date) }.toList()
+                val days = span.map { day ->
+                    val stored = storedByDay[day]
+                    val shouldQuery = day == date || day == date.minusDays(1) || stored == null ||
+                        (forceHistory && day >= date.minusDays(6))
+                    var value = when {
+                        day == date -> snapshot
+                        shouldQuery -> app.usage.read(day)
+                        else -> stored.copy(available = snapshot.available)
                     }
-                    if (value.available) app.database.dao().replaceDay(day.toString(), value.apps.map { DailyUsageEntity(day.toString(), it.packageName, it.label, it.durationMs, it.openings) })
+                    val storedTotal = stored?.totalMs ?: 0L
+                    if (day < date && stored != null && !shouldReplaceStoredDay(day, date, value, storedTotal)) {
+                        value = stored.copy(available = snapshot.available)
+                    } else if (shouldReplaceStoredDay(day, date, value, storedTotal)) {
+                        val entities = value.apps.map { DailyUsageEntity(day.toString(), it.packageName, it.label, it.durationMs, it.openings) }
+                        if (day == date || value.totalMs != storedTotal || stored == null) {
+                            app.database.dao().replaceDay(day.toString(), entities)
+                        }
+                    }
+                    merged[day] = value
                     day to value
                 }
+                val prefs = app.preferences.values.first()
+                if (prefs.retentionDays > 0) {
+                    val cutoff = date.minusDays(prefs.retentionDays.toLong())
+                    app.database.dao().deleteBefore(cutoff.toString())
+                    merged.keys.removeAll { it.isBefore(cutoff) }
+                }
+                _daySnapshots.value = merged
                 _week.value = days.takeLast(7)
-                _previousWeek.value=days.dropLast(7).takeLast(7)
-                val thisMonth=days.filter { it.first.year==date.year && it.first.month==date.month }.associateBy { it.first }
-                _month.value=(1..date.lengthOfMonth()).map { number ->
-                    val day=date.withDayOfMonth(number)
-                    day to (thisMonth[day]?.second ?: UsageSnapshot())
+                _previousWeek.value = days.dropLast(7).takeLast(7)
+                _month.value = (1..date.lengthOfMonth()).map { number ->
+                    val day = date.withDayOfMonth(number)
+                    day to (merged[day] ?: UsageSnapshot())
                 }
                 app.limits.checkpoint()
                 try { com.unscroll.app.widget.UnscrollWidgets.cacheUsage(app,snapshot,date) }
@@ -114,6 +150,48 @@ class UnscrollViewModel @javax.inject.Inject constructor(application: Applicatio
             catch (_: SecurityException) { _today.value = UsageSnapshot(); _error.value = "Usage access changed. You can reconnect it in Settings." }
             catch (_: Exception) { _error.value = "Couldn’t read usage right now. Please try again." }
             finally { _busy.value = false }
+        }
+    }
+
+    fun loadWeek(sunday: LocalDate) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val today = LocalDate.now()
+                val start = sunday.minusDays(7)
+                val end = minOf(sunday.plusDays(6), today)
+                if (end.isBefore(start)) return@launch
+                val stored = readStoredRange(start, end)
+                val hasAccess = app.usage.hasAccess()
+                val merged = _daySnapshots.value.toMutableMap()
+                generateSequence(start) { it.plusDays(1) }.takeWhile { !it.isAfter(end) }.forEach { day ->
+                    if (merged[day]?.historyAvailable == true) return@forEach
+                    val fromDb = stored[day]
+                    val value = when {
+                        fromDb != null -> fromDb.copy(available = hasAccess)
+                        hasAccess -> app.usage.read(day).also { incoming ->
+                            if (shouldReplaceStoredDay(day, today, incoming, 0L)) {
+                                app.database.dao().replaceDay(day.toString(), incoming.apps.map { DailyUsageEntity(day.toString(), it.packageName, it.label, it.durationMs, it.openings) })
+                            }
+                        }
+                        else -> UsageSnapshot()
+                    }
+                    merged[day] = value
+                }
+                _daySnapshots.value = merged
+            } catch(cancel: CancellationException) { throw cancel }
+            catch(_: Exception) { /* keep previously loaded snapshots visible */ }
+        }
+    }
+
+    fun applyRetention(days: Int) {
+        val current = _preferences.value ?: return
+        update(current.copy(retentionDays = days))
+        mutate {
+            DataManager(app).applyRetention(days)
+            if (days > 0) {
+                val cutoff = LocalDate.now().minusDays(days.toLong())
+                _daySnapshots.value = _daySnapshots.value.filterKeys { !it.isBefore(cutoff) }
+            }
         }
     }
     fun update(p: Preferences) {

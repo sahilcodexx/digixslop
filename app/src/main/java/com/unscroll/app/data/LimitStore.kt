@@ -15,7 +15,16 @@ fun LimitEntity.validate() {
     require(mode!="SCHEDULE" || startMinute!=endMinute)
     require(usedMs>=0 && checkpointAt>=0)
 }
-fun LimitEntity.schedule()=Schedule(DayOfWeek.entries.filter { days and (1 shl (it.value-1))!=0 }.toSet(),LocalTime.of(startMinute/60,startMinute%60),LocalTime.of(endMinute/60,endMinute%60))
+fun LimitEntity.schedule()=Schedule(daysMaskToSet(days),LocalTime.of(startMinute/60,startMinute%60),LocalTime.of(endMinute/60,endMinute%60))
+fun focusScheduleRule(preferences: Preferences): Rule? {
+    if(!preferences.focusScheduleEnabled || preferences.focusApps.isEmpty() || preferences.focusScheduleDays !in 1..127 ||
+        preferences.focusScheduleStart !in 0..1439 || preferences.focusScheduleEnd !in 0..1439 ||
+        preferences.focusScheduleStart==preferences.focusScheduleEnd) return null
+    val schedule=Schedule(daysMaskToSet(preferences.focusScheduleDays),
+        LocalTime.of(preferences.focusScheduleStart/60,preferences.focusScheduleStart%60),
+        LocalTime.of(preferences.focusScheduleEnd/60,preferences.focusScheduleEnd%60))
+    return Rule(Long.MIN_VALUE+1,preferences.focusApps,RuleType.SCHEDULE,enabled=true,schedule=schedule)
+}
 fun LimitEntity.toRule()=Rule(id,packages(),when(mode) { "PERSISTENT" -> RuleType.PERSISTENT; "SCHEDULE" -> RuleType.SCHEDULE; else -> RuleType.DAILY_TIME },minutes*60_000L,enabled,if(mode=="SCHEDULE") schedule() else null)
 fun LimitEntity.summary(): String = when(mode) {
     "SCHEDULE" -> "%02d:%02d–%02d:%02d".format(startMinute/60,startMinute%60,endMinute/60,endMinute%60)

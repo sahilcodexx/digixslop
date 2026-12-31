@@ -28,13 +28,24 @@ class HabitStore(context: Context, private val boot: () -> Int, private val elap
     val settings = changes.asStateFlow()
     private val revision = MutableStateFlow(0L)
     val events = revision.asStateFlow()
+    private fun pruneExpired(editor: android.content.SharedPreferences.Editor, now: Long, currentBoot: Int) {
+        disk.all.keys.filter { it.startsWith("until_") }.forEach { key ->
+            val pkg=key.removePrefix("until_")
+            val value=grant(pkg)
+            if(!value.active(now,currentBoot) && value.eligible(now,currentBoot)) {
+                editor.remove("boot_$pkg").remove("until_$pkg").remove("next_$pkg")
+            }
+        }
+    }
     @Synchronized fun update(value: HabitSettings) {
         require(value.start in 0..1439 && value.end in 0..1439 && value.start != value.end)
         require(value.cooldownMinutes in setOf(15,30,60))
-        disk.edit().putStringSet("apps",value.apps).putBoolean("pause",value.pause).putBoolean("breaks",value.breaks)
+        val editor=disk.edit().putStringSet("apps",value.apps).putBoolean("pause",value.pause).putBoolean("breaks",value.breaks)
             .putInt("cooldown",value.cooldownMinutes).putBoolean("bedtime",value.bedtime).putInt("start",value.start)
             .putInt("end",value.end).putBoolean("reminders",value.reminders).putBoolean("safePayments",value.safePayments)
-            .putStringSet("excluded",value.excluded).apply()
+            .putStringSet("excluded",value.excluded)
+        pruneExpired(editor,elapsed(),boot())
+        editor.apply()
         changes.value = value
         revision.value++
     }
@@ -52,7 +63,10 @@ class HabitStore(context: Context, private val boot: () -> Int, private val elap
     }
     fun nextBreakExpiry(): Long? = if(!settings.value.breaks) null else disk.all.keys
         .filter { it.startsWith("until_") }.mapNotNull { breakUntil(it.removePrefix("until_")) }.minOrNull()
-    @Synchronized fun notifyExpiry() { revision.value++ }
+    @Synchronized fun notifyExpiry() {
+        disk.edit().also { pruneExpired(it,elapsed(),boot()) }.apply()
+        revision.value++
+    }
     @Synchronized fun clear() {
         disk.edit().clear().apply()
         visits.clear()
