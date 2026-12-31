@@ -15,6 +15,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -33,8 +34,19 @@ internal fun chartAxisLabel(durationMs: Long): String = when {
     else -> durationLabel(durationMs)
 }
 
-@Composable internal fun UsageChart(values: List<Long>,labels: List<String>,summary: String,selectedIndex: Int?=null,onSelect: ((Int)->Unit)?=null) {
-    val fractions=usageFractions(values)
+@Composable internal fun UsageChart(
+    values: List<Long>,
+    labels: List<String>,
+    summary: String,
+    selectedIndex: Int?=null,
+    onSelect: ((Int)->Unit)?=null,
+    goalMs: Long?=null,
+    iconPackages: List<String>?=null
+) {
+    val rawPeak=(values.maxOrNull() ?: 0L).coerceAtLeast(0L)
+    val scalePeak=if(goalMs!=null && goalMs>0L && rawPeak>0L) maxOf(rawPeak,goalMs) else rawPeak
+    val denom=scalePeak.coerceAtLeast(1L)
+    val fractions=values.map { it.coerceAtLeast(0L).toFloat()/denom }
     var entered by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { entered=true }
     val reveal=updateTransition(entered,label="Chart reveal")
@@ -44,11 +56,11 @@ internal fun chartAxisLabel(durationMs: Long): String = when {
     } }
     val bar=MaterialTheme.colorScheme.tertiaryContainer
     val peakColor=MaterialTheme.colorScheme.tertiary
-    val peak=(values.maxOrNull() ?: 0L).coerceAtLeast(0L)
+    val goalColor=MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=.55f)
     val hourly=values.size==24 && labels.size==5
     Row(Modifier.fillMaxWidth().semantics { contentDescription=summary },horizontalArrangement=Arrangement.spacedBy(8.dp)) {
         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-            if(peak<=0L) Box(Modifier.fillMaxWidth().height(112.dp),contentAlignment=Alignment.Center) {
+            if(rawPeak<=0L) Box(Modifier.fillMaxWidth().height(112.dp),contentAlignment=Alignment.Center) {
                 Text("No activity recorded",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
             } else Canvas(Modifier.fillMaxWidth().height(112.dp).then(
                 if(onSelect==null) Modifier else Modifier.pointerInput(values.size,onSelect) {
@@ -68,16 +80,31 @@ internal fun chartAxisLabel(durationMs: Long): String = when {
                             Offset(index*slot+(slot-width)/2,size.height-height),Size(width,height),CornerRadius(width/2))
                     }
                 }
+                if(goalMs!=null && goalMs>0L && scalePeak>0L) {
+                    val y=(size.height*(1f-(goalMs.toFloat()/scalePeak))).coerceIn(0f,size.height)
+                    drawLine(goalColor,Offset(0f,y),Offset(size.width,y),strokeWidth=1.5.dp.toPx(),
+                        pathEffect=PathEffect.dashPathEffect(floatArrayOf(8f,8f),0f))
+                }
             }
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=if(hourly) Arrangement.SpaceBetween else Arrangement.Start) {
-                labels.forEach { label ->
-                    Text(label,modifier=if(hourly) Modifier else Modifier.weight(1f),style=MaterialTheme.typography.labelSmall,
-                        color=MaterialTheme.colorScheme.onSurfaceVariant,textAlign=if(hourly) TextAlign.Start else TextAlign.Center)
+            if(iconPackages!=null && iconPackages.size==values.size) {
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Start) {
+                    iconPackages.forEachIndexed { index,pkg ->
+                        Box(Modifier.weight(1f),contentAlignment=Alignment.Center) {
+                            AppIcon(pkg,labels.getOrElse(index) { "" },size=26.dp)
+                        }
+                    }
+                }
+            } else {
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=if(hourly) Arrangement.SpaceBetween else Arrangement.Start) {
+                    labels.forEach { label ->
+                        Text(label,modifier=if(hourly) Modifier else Modifier.weight(1f),style=MaterialTheme.typography.labelSmall,
+                            color=MaterialTheme.colorScheme.onSurfaceVariant,textAlign=if(hourly) TextAlign.Start else TextAlign.Center)
+                    }
                 }
             }
         }
-        if(peak>0L) Column(Modifier.height(112.dp).widthIn(min=28.dp),verticalArrangement=Arrangement.SpaceBetween,horizontalAlignment=Alignment.End) {
-            listOf(chartAxisLabel(peak),if(peak>=2000) chartAxisLabel(peak/2) else "", "0").forEach { label ->
+        if(rawPeak>0L) Column(Modifier.height(112.dp).widthIn(min=28.dp),verticalArrangement=Arrangement.SpaceBetween,horizontalAlignment=Alignment.End) {
+            listOf(chartAxisLabel(scalePeak),if(scalePeak>=2000) chartAxisLabel(scalePeak/2) else "", "0").forEach { label ->
                 Text(label,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
