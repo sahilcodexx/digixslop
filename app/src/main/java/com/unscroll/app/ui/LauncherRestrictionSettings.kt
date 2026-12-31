@@ -19,18 +19,18 @@ internal fun LauncherRestrictionSettings() {
     ContentPanel {
         Text("Launcher restrictions",style=MaterialTheme.typography.titleLarge)
         Text(status.message,style=MaterialTheme.typography.bodyMedium)
-        Text("Optional system suspension also hides notifications and removes suspended apps from Recents. Your launcher chooses how its icons look. It applies only in this Android user/profile.",
+        Text("Optional system suspension hides notifications and removes apps from Recents.",
             style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         Text(shizuku.message,style=MaterialTheme.typography.bodyMedium)
         if(!shizuku.authorized) {
-            if(shizuku.running) Button(elevation=null,onClick={ restrictions.shizuku.requestPermission() }) { Text("Authorize Unscroll with Shizuku") }
+            if(shizuku.running) Button(elevation=null,onClick={ restrictions.shizuku.requestPermission() }) { Text("Authorize digixslop with Shizuku") }
             TextButton(onClick={
                 val intent=context.packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")
                     ?: Intent(Intent.ACTION_VIEW,Uri.parse("https://shizuku.rikka.app/guide/setup/"))
                 context.startActivity(intent)
             }) { Text("Open Shizuku setup") }
         }
-        Text("Shizuku must be started separately and authorized. In ADB mode, start it again after reboot. Release suspensions here before removing access.",
+        Text("Start Shizuku separately and release suspensions before removing access.",
             style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         Button(elevation=null,enabled=status.available || status.enabled,onClick={
             app.scope.launch { restrictions.setEnabled(!status.enabled) }

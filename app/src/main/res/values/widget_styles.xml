@@ -8,7 +8,7 @@
     <string name="widget_focus_name">Focus time</string>
     <string name="widget_usage_description">Your screen time, daily allowance and usage refresh.</string>
     <string name="widget_focus_description">Start, pause, resume or end a focus session.</string>
-    <string name="widget_open_app">Open Unscroll</string>
+    <string name="widget_open_app">Open digixslop</string>
     <string name="widget_chart_description">Hourly usage from midnight to midnight</string>
     <string name="widget_today">Today</string>
     <string name="widget_usage_hero">Less scrolling.\nMore living.</string>

@@ -44,10 +44,7 @@ import com.unscroll.app.service.BlockingService
         onDispose { lifecycle.lifecycle.removeObserver(observer) }
     }
     val usage=remember(resumed) { app.usage.hasAccess() }
-    val blocking=remember(resumed) {
-        Settings.Secure.getString(context.contentResolver,Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
-            .split(':').any { ComponentName.unflattenFromString(it)==ComponentName(context,BlockingService::class.java) }
-    }
+    val blocking=remember(resumed) { com.unscroll.app.service.isBlockingServiceEnabled(context) }
     BackHandler(page>0) { page-- }
     val effects=MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     val spatial=MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntOffset>()
@@ -86,7 +83,7 @@ import com.unscroll.app.service.BlockingService
         Column(Modifier.fillMaxSize().padding(padding).statusBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal=16.dp),verticalAlignment=Alignment.CenterVertically) {
                 IconButton(enabled=page>0,onClick={page--}) { Icon(Icons.AutoMirrored.Rounded.ArrowBack,"Previous step") }
-                Text("Unscroll",Modifier.weight(1f),style=MaterialTheme.typography.titleMedium,textAlign=TextAlign.Center)
+                Text("digixslop",Modifier.weight(1f),style=MaterialTheme.typography.titleMedium,textAlign=TextAlign.Center)
                 TextButton(onClick={if(page<3) page++ else finish()}) { Text(if(page<3) "Skip" else "Done") }
             }
             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
@@ -137,7 +134,7 @@ import com.unscroll.app.service.BlockingService
         }
     }
     if(disclosure) AlertDialog(onDismissRequest={disclosure=false},title={Text("Optional app-blocking access")},
-        text={Text("Unscroll uses Android Accessibility to detect app changes and show a restriction screen for apps you select. It does not read screen content, messages, passwords or screenshots. All data stays on this device. You can disable access in Android Settings at any time.")},
+        text={Text("digixslop uses Android Accessibility to detect app changes and show a restriction screen for apps you select. It does not read screen content, messages, passwords or screenshots. All data stays on this device. You can disable access in Android Settings at any time.")},
         confirmButton={TextButton(onClick={disclosure=false;context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))}) { Text("Agree and open settings") }},
         dismissButton={TextButton(onClick={disclosure=false}) { Text("Not now") }})
 }
