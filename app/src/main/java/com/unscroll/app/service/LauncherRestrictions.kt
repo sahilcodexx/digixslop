@@ -140,16 +140,17 @@ class LauncherRestrictions(private val app: UnscrollApplication) {
         val now=ZonedDateTime.now()
         val usage=if(limits.any { it.mode=="DAILY" }) app.usage.read(now.toLocalDate()) else UsageSnapshot()
         val habits=app.habits.settings.value
-        val candidates=(if(habits.bedtime) habits.apps else emptySet()) + limits.flatMap { it.packages() }.toSet() + if(focusActive) preferences.focusApps else emptySet()
+        val scheduledFocus=focusScheduleRule(preferences)
+        val candidates=(if(habits.bedtime) habits.apps else emptySet()) + limits.flatMap { it.packages() }.toSet() + (if(focusActive) preferences.focusApps else emptySet()) + (scheduledFocus?.packages ?: emptySet())
         val safe=protectedPackages(app)
         val desired=candidates.filterTo(mutableSetOf()) { pkg ->
-            pkg !in safe && app.habits.breakUntil(pkg)==null && ((pkg in habits.apps && habits.asleep(now)) || restrictedApp(pkg,limits,usage,now) || (focusActive && pkg in preferences.focusApps))
+            pkg !in safe && app.habits.breakUntil(pkg)==null && ((pkg in habits.apps && habits.asleep(now)) || restrictedApp(pkg,limits,usage,now) || (focusActive && pkg in preferences.focusApps) || (scheduledFocus!=null && pkg in scheduledFocus.packages && scheduledFocus.schedule?.contains(now)==true))
         }
         val result=reconciler.reconcile(desired)
         mutableStatus.value=Status(true,true,when {
             result.failed.isNotEmpty() -> "Android refused ${result.failed.size} suspension change(s). Existing blocking remains available; retrying."
-            result.external.isNotEmpty() -> "${owned().size} app(s) suspended by Unscroll; ${result.external.size} already suspended elsewhere. Your launcher controls their appearance."
-            else -> "${owned().size} app(s) suspended by Unscroll. Your launcher controls dimming or badges; Android shows its own restriction dialog."
+            result.external.isNotEmpty() -> "${owned().size} app(s) suspended by digixslop; ${result.external.size} already suspended elsewhere. Your launcher controls their appearance."
+            else -> "${owned().size} app(s) suspended by digixslop. Your launcher controls dimming or badges; Android shows its own restriction dialog."
         })
         var wait=Duration.between(now,now.toLocalDate().plusDays(1).atStartOfDay(now.zone)).toMillis()
         candidates.mapNotNull { app.habits.breakUntil(it) }.forEach { wait=minOf(wait,it-SystemClock.elapsedRealtime()) }
@@ -157,6 +158,7 @@ class LauncherRestrictions(private val app: UnscrollApplication) {
             wait=minOf(wait,nextBedtimeBoundary(now,habits.start,habits.end))
         }
         limits.filter { it.mode=="SCHEDULE" }.forEach { wait=minOf(wait,it.schedule().nextBoundary(now)) }
+        scheduledFocus?.schedule?.let { wait=minOf(wait,it.nextBoundary(now)) }
         if(focusActive) wait=minOf(wait,clock.remaining(SystemClock.elapsedRealtime(),app.boot))
         if(result.failed.isNotEmpty() || limits.any { it.mode=="DAILY" || it.mode=="PERSISTENT" && it.usedMs<it.minutes*60_000L }) wait=minOf(wait,60_000L)
         return wait

@@ -111,15 +111,14 @@ internal object SummaryWidgets {
             if(!access) { page="Permission health"; action="Connect" }
         } else {
             val limits=app.database.dao().limits().first()
-            val enabled=Settings.Secure.getString(app.contentResolver,Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
-            val blocking=enabled.split(':').any { ComponentName.unflattenFromString(it)==ComponentName(app,com.unscroll.app.service.BlockingService::class.java) }
+            val blocking=com.unscroll.app.service.isBlockingServiceEnabled(app)
             val state=limitsWidgetState(limits.size,limits.count { it.enabled },app.usage.hasAccess() || limits.none { it.enabled && it.mode!="SCHEDULE" },blocking)
             page=state.page; action=state.action; status=state.status
             count=minOf(limits.size,3)
             limits.take(3).forEachIndexed { i,limit -> row(i,limit.packageName,limit.label,if(limit.enabled) limit.summary() else "Paused") }
             empty="Choose an app and daily allowance"
         }
-        if(error) { status="Couldn’t refresh"; action="Open Unscroll"; page=if(topApps) "All apps" else "Limits" }
+        if(error) { status="Couldn’t refresh"; action="Open digixslop"; page=if(topApps) "All apps" else "Limits" }
         views.setTextViewText(R.id.widget_value,if(topApps) "Top apps" else "App limits")
         views.setTextViewText(R.id.widget_detail,status)
         views.setTextViewText(R.id.widget_empty,empty)

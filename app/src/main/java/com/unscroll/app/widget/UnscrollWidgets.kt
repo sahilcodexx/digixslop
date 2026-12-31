@@ -265,8 +265,8 @@ object UnscrollWidgets {
 
     suspend fun usageError(app: UnscrollApplication) {
         val content=usageViews(app)
-        content.views.setTextViewText(R.id.widget_detail,"Open Unscroll to retry")
-        content.views.setTextViewText(R.id.widget_primary_label,"Open Unscroll")
+        content.views.setTextViewText(R.id.widget_detail,"Open digixslop to retry")
+        content.views.setTextViewText(R.id.widget_primary_label,"Open digixslop")
         content.views.setOnClickPendingIntent(R.id.widget_primary,open(app,"Today"))
         publish(app,ids(app,UsageWidget::class.java),content)
     }
@@ -274,7 +274,7 @@ object UnscrollWidgets {
     suspend fun focusError(app: UnscrollApplication) {
         val views=base(app,true,app.preferences.values.first())
         views.setTextViewText(R.id.widget_value,"Focus")
-        views.setTextViewText(R.id.widget_detail,"Open Unscroll to retry")
+        views.setTextViewText(R.id.widget_detail,"Open digixslop to retry")
         views.setTextViewText(R.id.widget_primary_label,"Open timer")
         views.setViewVisibility(R.id.widget_secondary,View.GONE)
         views.setOnClickPendingIntent(R.id.widget_primary,open(app,"Focus"))

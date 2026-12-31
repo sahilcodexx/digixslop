@@ -46,7 +46,7 @@ import com.unscroll.app.ui.cardButtonColors
                 manual=!manager.isRequestPinAppWidgetSupported || !manager.requestPinAppWidget(ComponentName(context,TopAppsWidget::class.java),null,null)
             },elevation=null,modifier=Modifier.fillMaxWidth()) { Text("Add top apps widget") }
         }
-        if(manual) Text("Long press your home screen, choose Widgets, then Unscroll.",style=MaterialTheme.typography.bodyMedium)
+        if(manual) Text("Long press your home screen, choose Widgets, then digixslop.",style=MaterialTheme.typography.bodyMedium)
         Text("Widgets follow your app colors. Android controls periodic usage updates; Refresh requests a fresh reading.",style=MaterialTheme.typography.bodySmall)
     }
 }

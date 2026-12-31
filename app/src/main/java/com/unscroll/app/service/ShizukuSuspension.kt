@@ -54,7 +54,7 @@ class ShizukuSuspension(context: Context,private val changed: ()->Unit) {
         val authorized=authorizedUid()!=null
         mutableStatus.value=Status(running,authorized,when {
             !running -> "Shizuku is stopped or not installed. Start it in Shizuku, then return here."
-            !authorized -> "Shizuku is running. Authorize Unscroll to suspend restricted apps."
+            !authorized -> "Shizuku is running. Authorize digixslop to suspend restricted apps."
             else -> "Shizuku is connected and authorized."
         })
         changed()
@@ -63,7 +63,7 @@ class ShizukuSuspension(context: Context,private val changed: ()->Unit) {
         runCatching {
             check(Shizuku.pingBinder() && !Shizuku.isPreV11()) { "Start a current version of Shizuku first." }
             if(Shizuku.checkSelfPermission()!=PackageManager.PERMISSION_GRANTED) {
-                check(!Shizuku.shouldShowRequestPermissionRationale()) { "Allow Unscroll in Shizuku → Authorized applications." }
+                check(!Shizuku.shouldShowRequestPermissionRationale()) { "Allow digixslop in Shizuku → Authorized applications." }
                 Shizuku.requestPermission(REQUEST_CODE)
             } else update()
         }.onFailure {

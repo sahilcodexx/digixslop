@@ -36,7 +36,7 @@ object Reminders {
         val key="openings_$pkg"
         val now=System.currentTimeMillis()
         if(now-cache.getLong(key,0)<3_600_000L) return
-        if(post(context,490,"A moment to pause","You’ve opened $label $count times in the last hour.","Habits")) cache.edit().putLong(key,now).apply()
+        if(post(context,(pkg.hashCode() and 0x3fffffff)+2000,"A moment to pause","You’ve opened $label $count times in the last hour.","Habits")) cache.edit().putLong(key,now).apply()
     }
     fun bedtime(context: Context) {
         val cache=context.getSharedPreferences("reminders",Context.MODE_PRIVATE)

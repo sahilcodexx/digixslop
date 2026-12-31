@@ -1,11 +1,13 @@
 package com.unscroll.app.service
 
 import android.accessibilityservice.AccessibilityService
+import android.content.ComponentName
 import android.content.Intent
 import android.content.Context
 import android.content.BroadcastReceiver
 import android.content.IntentFilter
 import android.os.Build
+import android.provider.Settings
 import android.graphics.PixelFormat
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
@@ -95,20 +97,23 @@ class BlockingService : AccessibilityService() {
                 val clock=app.preferences.focus.first()
                 val focusActive=clock.running && clock.bootId==app.boot && clock.remaining(android.os.SystemClock.elapsedRealtime(),app.boot)>0
                 val focusBlocked=focusActive && pkg in preferences.focusApps
-                if(limits.isEmpty() && !focusBlocked && !habitApp) { app.limits.setBlockedPackage(null); removeOverlay(); return@launch }
+                val scheduledFocus=focusScheduleRule(preferences)?.takeIf { pkg in it.packages }
+                if(limits.isEmpty() && !focusBlocked && scheduledFocus==null && !habitApp) { app.limits.setBlockedPackage(null); removeOverlay(); return@launch }
                 val snapshot=if(limits.any { it.mode=="DAILY" }) app.usage.read(java.time.LocalDate.now()) else UsageSnapshot()
                 if(activePackage!=pkg) return@launch
                 val now=ZonedDateTime.now()
                 val usage=snapshot.apps.associate { it.packageName to it.durationMs }
                 val rules=limits.filter { it.mode!="DAILY" || snapshot.available }.map { it.toRule() }+
-                    if(focusBlocked) listOf(Rule(Long.MIN_VALUE,preferences.focusApps,RuleType.FOCUS)) else emptyList()
+                    (if(focusBlocked) listOf(Rule(Long.MIN_VALUE,preferences.focusApps,RuleType.FOCUS)) else emptyList())+
+                    listOfNotNull(scheduledFocus)
                 val decision=RuleEngine.evaluate(rules,RuleContext(pkg,now,usage,focusActive=focusActive,
                     safePackages=safePackages,persistentMs=limits.associate { it.id to it.usedMs }))
                 app.limits.setBlockedPackage(if(decision!=null || bedtime) pkg else null)
-                if(decision!=null || bedtime) showOverlay(pkg,if(bedtime) "Your bedtime routine is active." else decision!!.reason,if(decision?.ruleId==Long.MIN_VALUE) "Focus" else "Limits")
+                if(decision!=null || bedtime) showOverlay(pkg,if(bedtime) "Your bedtime routine is active." else decision!!.reason,if(decision?.ruleId==Long.MIN_VALUE || decision?.ruleId==Long.MIN_VALUE+1) "Focus" else "Limits")
                 else if(habitApp && habits.pause && !app.habits.allowedVisit(pkg)) showOverlay(pkg,"Take a breath. What are you opening this app for?","Limits",intention=true)
                 else removeOverlay()
-                if(habitApp && habits.reminders) scope.launch {
+                // Run as a child of `check` so rapid app switching cancels stale usage queries.
+                if(habitApp && habits.reminders) launch {
                     try {
                         val end=System.currentTimeMillis()
                         val recent=app.usage.readInterval(end-3_600_000,end).apps.firstOrNull { it.packageName==pkg }
@@ -122,6 +127,7 @@ class BlockingService : AccessibilityService() {
                     wait=minOf(wait,nextBedtimeBoundary(now,habits.start,habits.end))
                 }
                 if(focusBlocked) wait=minOf(wait,clock.remaining(android.os.SystemClock.elapsedRealtime(),app.boot))
+                scheduledFocus?.schedule?.let { wait=minOf(wait,it.nextBoundary(now)) }
                 limits.forEach { rule ->
                     if(rule.mode=="SCHEDULE") wait=minOf(wait,rule.schedule().nextBoundary(now))
                     else if(rule.mode=="PERSISTENT" || snapshot.available) {
@@ -188,6 +194,12 @@ class BlockingService : AccessibilityService() {
     }
     override fun onInterrupt() { check?.cancel(); removeOverlay(); app.scope.launch { app.limits.setBlockedPackage(null) } }
     override fun onDestroy() { if(watchingClock) unregisterReceiver(clockChanges); scope.cancel(); removeOverlay(); app.scope.launch { app.limits.setBlockedPackage(null) }; super.onDestroy() }
+}
+
+fun isBlockingServiceEnabled(context: Context): Boolean {
+    val enabled=Settings.Secure.getString(context.contentResolver,Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
+    val target=ComponentName(context,BlockingService::class.java)
+    return enabled.split(':').any { ComponentName.unflattenFromString(it)==target }
 }
 
 fun protectedPackages(context: Context,includeOptional: Boolean=true): Set<String> = with(context) {
