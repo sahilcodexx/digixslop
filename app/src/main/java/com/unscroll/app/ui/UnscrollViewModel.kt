@@ -31,10 +31,12 @@ class UnscrollViewModel @javax.inject.Inject constructor(application: Applicatio
     val week = _week.asStateFlow()
     private val _previousWeek=MutableStateFlow<List<Pair<LocalDate,UsageSnapshot>>>(emptyList())
     val previousWeek=_previousWeek.asStateFlow()
-    private val _month=MutableStateFlow<List<Pair<LocalDate,UsageSnapshot>>>(emptyList())
-    val month=_month.asStateFlow()
     private val _daySnapshots=MutableStateFlow<Map<LocalDate,UsageSnapshot>>(emptyMap())
     val daySnapshots=_daySnapshots.asStateFlow()
+    private val _safePackages=MutableStateFlow<Set<String>>(emptySet())
+    val safePackages=_safePackages.asStateFlow()
+    private val _oldestSavedDay=MutableStateFlow<LocalDate?>(null)
+    val oldestSavedDay=_oldestSavedDay.asStateFlow()
     private val _busy = MutableStateFlow(false)
     val busy = _busy.asStateFlow()
     private val _error = MutableStateFlow<String?>(null)
@@ -47,6 +49,9 @@ class UnscrollViewModel @javax.inject.Inject constructor(application: Applicatio
     init {
         viewModelScope.launch {
             app.preferences.values.collect { saved -> if(pendingPreferences==null) _preferences.value=saved }
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            app.habits.events.collect { refreshSafePackages() }
         }
         viewModelScope.launch {
             for(value in preferenceWrites) {
@@ -75,16 +80,26 @@ class UnscrollViewModel @javax.inject.Inject constructor(application: Applicatio
     }
     fun openPage(page: String) { if(page in setOf("Today","Insights","Limits","Focus","Settings","Permission health","All apps","Habits")) _requestedPage.value=page }
     fun consumePage() { _requestedPage.value=null }
+    private fun refreshSafePackages() {
+        runCatching { com.unscroll.app.service.protectedPackages(app) }.onSuccess { _safePackages.value=it }
+    }
     fun resume() {
+        viewModelScope.launch(Dispatchers.IO) { refreshSafePackages() }
         if(SystemClock.elapsedRealtime()-lastRefresh>30_000L || _today.value.available!=app.usage.hasAccess()) refresh()
         mutate { app.focus.reconcile() }
     }
 
     private suspend fun readStoredRange(from: LocalDate, to: LocalDate): Map<LocalDate, UsageSnapshot> {
         val rows=app.database.dao().usage(from.toString(),to.toString()).first().groupBy { LocalDate.parse(it.date) }
-        return rows.mapValues { (_, list) ->
+        val hourlyRows=app.database.dao().hourlyRange(from.toString(),to.toString()).associateBy { LocalDate.parse(it.date) }
+        val keys=(rows.keys+hourlyRows.keys)
+        return keys.associateWith { day ->
+            val list=rows[day].orEmpty()
+            val h=hourlyRows[day]
             UsageSnapshot(
                 apps=list.map { AppUsage(it.packageName,it.label,it.durationMs,it.openings,app.usage.categoryOf(it.packageName)) },
+                hourly=if(h!=null) decodeHourly(h.hourly) else List(24) { 0L },
+                unlocks=h?.unlocks ?: 0,
                 available=true,historyAvailable=true
             )
         }
@@ -98,6 +113,7 @@ class UnscrollViewModel @javax.inject.Inject constructor(application: Applicatio
             _busy.value = true; _error.value = null
             try {
                 withContext(Dispatchers.IO) {
+                refreshSafePackages()
                 val date = LocalDate.now()
                 val snapshot = app.usage.read(date)
                 _today.value = snapshot
@@ -122,6 +138,11 @@ class UnscrollViewModel @javax.inject.Inject constructor(application: Applicatio
                         val entities = value.apps.map { DailyUsageEntity(day.toString(), it.packageName, it.label, it.durationMs, it.openings) }
                         if (day == date || value.totalMs != storedTotal || stored == null) {
                             app.database.dao().replaceDay(day.toString(), entities)
+                            if (value.hourly.any { it > 0L } || value.unlocks > 0) {
+                                app.database.dao().upsertHourly(DailyHourlyEntity(day.toString(), encodeHourly(value.hourly), value.unlocks))
+                            }
+                        } else if (stored.hourly.none { it > 0L } && value.hourly.any { it > 0L }) {
+                            app.database.dao().upsertHourly(DailyHourlyEntity(day.toString(), encodeHourly(value.hourly), value.unlocks))
                         }
                     }
                     merged[day] = value
@@ -131,15 +152,13 @@ class UnscrollViewModel @javax.inject.Inject constructor(application: Applicatio
                 if (prefs.retentionDays > 0) {
                     val cutoff = date.minusDays(prefs.retentionDays.toLong())
                     app.database.dao().deleteBefore(cutoff.toString())
+                    app.database.dao().deleteHourlyBefore(cutoff.toString())
                     merged.keys.removeAll { it.isBefore(cutoff) }
                 }
                 _daySnapshots.value = merged
                 _week.value = days.takeLast(7)
                 _previousWeek.value = days.dropLast(7).takeLast(7)
-                _month.value = (1..date.lengthOfMonth()).map { number ->
-                    val day = date.withDayOfMonth(number)
-                    day to (merged[day] ?: UsageSnapshot())
-                }
+                _oldestSavedDay.value = app.database.dao().allUsage().firstOrNull()?.let { runCatching { LocalDate.parse(it.date) }.getOrNull() }
                 app.limits.checkpoint()
                 try { com.unscroll.app.widget.UnscrollWidgets.cacheUsage(app,snapshot,date) }
                 catch(cancel: CancellationException) { throw cancel }
@@ -171,6 +190,9 @@ class UnscrollViewModel @javax.inject.Inject constructor(application: Applicatio
                         hasAccess -> app.usage.read(day).also { incoming ->
                             if (shouldReplaceStoredDay(day, today, incoming, 0L)) {
                                 app.database.dao().replaceDay(day.toString(), incoming.apps.map { DailyUsageEntity(day.toString(), it.packageName, it.label, it.durationMs, it.openings) })
+                                if (incoming.hourly.any { it > 0L } || incoming.unlocks > 0) {
+                                    app.database.dao().upsertHourly(DailyHourlyEntity(day.toString(), encodeHourly(incoming.hourly), incoming.unlocks))
+                                }
                             }
                         }
                         else -> UsageSnapshot()
@@ -193,6 +215,12 @@ class UnscrollViewModel @javax.inject.Inject constructor(application: Applicatio
                 _daySnapshots.value = _daySnapshots.value.filterKeys { !it.isBefore(cutoff) }
             }
         }
+    }
+    fun setCategoryOverride(packageName: String, category: String) {
+        val current = _preferences.value ?: return
+        val next = current.categoryOverrides.toMutableMap()
+        if (category == app.usage.categoryOf(packageName)) next.remove(packageName) else next[packageName] = category
+        update(current.copy(categoryOverrides = next))
     }
     fun update(p: Preferences) {
         pendingPreferences=p

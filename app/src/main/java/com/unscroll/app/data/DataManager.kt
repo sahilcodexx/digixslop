@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.room.withTransaction
 import com.unscroll.app.UnscrollApplication
+import com.unscroll.app.domain.appCategories
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -35,7 +36,7 @@ class DataManager(private val context: Context,private val database: UnscrollDat
         } else {
             val p=preferences.values.first()
             JSONObject().put("version",2).put("exportedAt",System.currentTimeMillis())
-                .put("preferences",JSONObject().put("theme",p.theme).put("dynamic",p.dynamic).put("black",p.trueBlack).put("goal",p.goalMinutes).put("focusApps",JSONArray(p.focusApps.toList())).put("limitReminders",p.limitReminders).put("focusReminder",p.focusReminder).put("retentionDays",p.retentionDays).put("focusScheduleEnabled",p.focusScheduleEnabled).put("focusScheduleDays",p.focusScheduleDays).put("focusScheduleStart",p.focusScheduleStart).put("focusScheduleEnd",p.focusScheduleEnd))
+                .put("preferences",JSONObject().put("theme",p.theme).put("dynamic",p.dynamic).put("black",p.trueBlack).put("goal",p.goalMinutes).put("focusApps",JSONArray(p.focusApps.toList())).put("limitReminders",p.limitReminders).put("focusReminder",p.focusReminder).put("retentionDays",p.retentionDays).put("focusScheduleEnabled",p.focusScheduleEnabled).put("focusScheduleDays",p.focusScheduleDays).put("focusScheduleStart",p.focusScheduleStart).put("focusScheduleEnd",p.focusScheduleEnd).put("categoryOverrides",JSONObject(p.categoryOverrides)))
                 .put("usage",JSONArray().apply { dao.allUsage().forEach { put(JSONObject().put("date",it.date).put("package",it.packageName).put("label",it.label).put("duration",it.durationMs).put("openings",it.openings)) } })
                 .put("limits",JSONArray().apply { dao.allLimits().forEach { put(JSONObject().put("package",it.packageName).put("label",it.label).put("minutes",it.minutes).put("enabled",it.enabled).put("mode",it.mode).put("members",it.members).put("days",it.days).put("startMinute",it.startMinute).put("endMinute",it.endMinute).put("usedMs",it.usedMs)) } })
                 .put("focus",JSONArray().apply { dao.allFocus().forEach { put(JSONObject().put("endedAt",it.endedAt).put("duration",it.durationMs).put("label",it.label).put("completed",it.completed)) } }).toString(2)
@@ -87,14 +88,24 @@ class DataManager(private val context: Context,private val database: UnscrollDat
         val scheduleEnd=if(version==2 && p.has("focusScheduleEnd")) p.getInt("focusScheduleEnd") else 12*60
         validateBackupPreferences(theme,goal,retentionDays,scheduleDays,scheduleStart,scheduleEnd)
         val focusApps=if(version==2) p.getJSONArray("focusApps").let { a -> require(a.length()<=100); (0 until a.length()).map { a.getString(it).also { pkg -> require(validPackage(pkg) && pkg!=context.packageName) } }.toSet() } else emptySet()
+        val categoryOverrides=if(version==2 && p.has("categoryOverrides")) {
+            val obj=p.getJSONObject("categoryOverrides")
+            buildMap {
+                obj.keys().forEach { pkg ->
+                    val cat=obj.getString(pkg)
+                    require(validPackage(pkg) && cat in appCategories)
+                    put(pkg,cat)
+                }
+            }
+        } else emptyMap()
         val restoredPreferences=Preferences(true,p.getBoolean("dynamic"),theme,p.getBoolean("black"),goal,focusApps,
             if(version==2) p.getBoolean("limitReminders") else false,if(version==2) p.getBoolean("focusReminder") else false,
-            retentionDays,scheduleEnabled,scheduleDays,scheduleStart,scheduleEnd)
+            retentionDays,scheduleEnabled,scheduleDays,scheduleStart,scheduleEnd,categoryOverrides)
         editData {
             // Stop any active timer before touching Room so a crash mid-restore never leaves stale focus running.
             preferences.saveFocus(com.unscroll.app.domain.FocusClock(0,0,-1,false))
             database.withTransaction {
-                dao.clearUsage(); dao.clearLimits(); dao.clearFocus()
+                dao.clearUsage(); dao.clearHourly(); dao.clearLimits(); dao.clearFocus()
                 dao.upsertUsage(usage); limits.forEach { dao.saveLimit(it) }; restoredFocus.forEach { dao.saveFocus(it) }
             }
             preferences.update(restoredPreferences)
@@ -103,12 +114,16 @@ class DataManager(private val context: Context,private val database: UnscrollDat
     }
     suspend fun applyRetention(days: Int)=withContext(Dispatchers.IO) {
         require(days in setOf(0,90,180,365))
-        if(days>0) editData { dao.deleteBefore(LocalDate.now().minusDays(days.toLong()).toString()) }
+        if(days>0) editData {
+            val cutoff=LocalDate.now().minusDays(days.toLong()).toString()
+            dao.deleteBefore(cutoff)
+            dao.deleteHourlyBefore(cutoff)
+        }
         changed()
     }
     private suspend fun editData(action: suspend ()->Unit) {
         if(ruleStore!=null) ruleStore.editData { focus.editData(action) } else focus.editData(action)
     }
-    suspend fun reset()=withContext(Dispatchers.IO) { editData { database.withTransaction { dao.clearUsage(); dao.clearLimits(); dao.clearFocus() }; preferences.clear(); habits?.clear() }; changed() }
-    suspend fun deleteHistory()=withContext(Dispatchers.IO) { editData { database.withTransaction { dao.clearUsage(); dao.clearFocus() } }; changed() }
+    suspend fun reset()=withContext(Dispatchers.IO) { editData { database.withTransaction { dao.clearUsage(); dao.clearHourly(); dao.clearLimits(); dao.clearFocus() }; preferences.clear(); habits?.clear() }; changed() }
+    suspend fun deleteHistory()=withContext(Dispatchers.IO) { editData { database.withTransaction { dao.clearUsage(); dao.clearHourly(); dao.clearFocus() } }; changed() }
 }

@@ -5,7 +5,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.*
 
-val limitModes=listOf("DAILY","PERSISTENT","SCHEDULE")
+val limitModes=listOf("DAILY","PERSISTENT","SCHEDULE","OPENINGS")
 fun LimitEntity.packages(): Set<String> = (members.split(',').filter(String::isNotBlank)+packageName).toSet()
 fun validPackage(value: String)=value.length in 1..255 && value.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)*"))
 fun LimitEntity.validate() {
@@ -25,9 +25,10 @@ fun focusScheduleRule(preferences: Preferences): Rule? {
         LocalTime.of(preferences.focusScheduleEnd/60,preferences.focusScheduleEnd%60))
     return Rule(Long.MIN_VALUE+1,preferences.focusApps,RuleType.SCHEDULE,enabled=true,schedule=schedule)
 }
-fun LimitEntity.toRule()=Rule(id,packages(),when(mode) { "PERSISTENT" -> RuleType.PERSISTENT; "SCHEDULE" -> RuleType.SCHEDULE; else -> RuleType.DAILY_TIME },minutes*60_000L,enabled,if(mode=="SCHEDULE") schedule() else null)
+fun LimitEntity.toRule()=Rule(id,packages(),when(mode) { "PERSISTENT" -> RuleType.PERSISTENT; "SCHEDULE" -> RuleType.SCHEDULE; "OPENINGS" -> RuleType.OPENINGS; else -> RuleType.DAILY_TIME },if(mode=="OPENINGS") minutes.toLong() else minutes*60_000L,enabled,if(mode=="SCHEDULE") schedule() else null)
 fun LimitEntity.summary(): String = when(mode) {
     "SCHEDULE" -> "%02d:%02d–%02d:%02d".format(startMinute/60,startMinute%60,endMinute/60,endMinute%60)
+    "OPENINGS" -> "$minutes opens daily"
     "PERSISTENT" -> when {
         usedMs>=minutes*60_000L -> "Locked until changed"
         minutes*60_000L-usedMs<60_000 -> "<1m remaining"
@@ -78,6 +79,7 @@ class LimitStore(private val dao: UnscrollDao,private val read: suspend (Long,Lo
 }
 
 fun restrictedApp(packageName: String,rules: List<LimitEntity>,usage: UsageSnapshot,now: ZonedDateTime=ZonedDateTime.now()): Boolean =
-    RuleEngine.evaluate(rules.filter { it.mode!="DAILY" || usage.available }.map { it.toRule() },
+    RuleEngine.evaluate(rules.filter { (it.mode!="DAILY" && it.mode!="OPENINGS") || usage.available }.map { it.toRule() },
         RuleContext(packageName,now,usedMs=usage.apps.associate { it.packageName to it.durationMs },
+            launches=usage.apps.associate { it.packageName to it.openings },
             persistentMs=rules.associate { it.id to it.usedMs }))!=null
