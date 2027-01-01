@@ -80,7 +80,7 @@ import java.time.format.DateTimeFormatter
         ContentPanel {
             Text("Quick Settings tile",style=MaterialTheme.typography.titleLarge)
             if(Build.VERSION.SDK_INT>=33) {
-                Button(onClick={ context.getSystemService(StatusBarManager::class.java).requestAddTileService(
+                Button(elevation=null,shapes=ButtonDefaults.shapes(),onClick={ context.getSystemService(StatusBarManager::class.java).requestAddTileService(
                     ComponentName(context,FocusTileService::class.java),"digixslop Focus",
                     Icon.createWithResource(context,com.unscroll.app.R.drawable.ic_focus_tile),context.mainExecutor) {} }) { Text("Add Focus tile") }
             } else Text("Edit Quick Settings → add digixslop Focus.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -89,20 +89,20 @@ import java.time.format.DateTimeFormatter
     }
     if(picker!=null) {
         val exclusion=picker=="excluded"
-        AppSelectionSheet(apps=if(exclusion) installed else installed.filter { it.packageName !in com.unscroll.app.service.protectedPackages(app) },selected=if(exclusion) p.excluded else p.apps,dismiss={picker=null}) { selected ->
+        val safe by model.safePackages.collectAsStateWithLifecycle()
+        AppSelectionSheet(apps=if(exclusion) installed else installed.filter { it.packageName !in safe },selected=if(exclusion) p.excluded else p.apps,dismiss={picker=null}) { selected ->
             save(if(exclusion) p.copy(excluded=selected) else p.copy(apps=selected));picker=null
         }
     }
     editingTime?.let { start ->
-        val current=if(start) p.start else p.end
-        var timeError by remember { mutableStateOf<String?>(null) }
-        val clock=rememberTimePickerState(initialHour=current/60,initialMinute=current%60,is24Hour=android.text.format.DateFormat.is24HourFormat(context))
-        AlertDialog(onDismissRequest={editingTime=null},title={Text(if(start) "Bedtime" else "Wake-up time")},text={Column(verticalArrangement=Arrangement.spacedBy(12.dp)) { TimeInput(clock);timeError?.let { Text(it,color=MaterialTheme.colorScheme.error) } }},
-            confirmButton={TextButton(onClick={
-                val value=clock.hour*60+clock.minute
-                if(value==(if(start) p.end else p.start)) timeError="Choose different bedtime and wake-up times."
-                else {save(if(start) p.copy(start=value) else p.copy(end=value));editingTime=null}
-            }) {Text("Save time")}},dismissButton={TextButton(onClick={editingTime=null}) {Text("Cancel")}})
+        TimeChoiceDialog(
+            title=if(start) "Bedtime" else "Wake-up time",
+            initialMinutes=if(start) p.start else p.end,
+            otherMinutes=if(start) p.end else p.start,
+            sameError="Choose different bedtime and wake-up times.",
+            onDismiss={editingTime=null},
+            onSave={ value -> save(if(start) p.copy(start=value) else p.copy(end=value)); editingTime=null }
+        )
     }
     if(paymentConfirm) AlertDialog(onDismissRequest={paymentConfirm=false},title={Text("Allow payment restrictions?")},text={Text("Existing limits and focus selections may prevent payments. Your always-allowed apps remain protected.")},confirmButton={TextButton(onClick={save(p.copy(safePayments=false));paymentConfirm=false}) {Text("Allow restrictions")}},dismissButton={TextButton(onClick={paymentConfirm=false}) {Text("Keep protected")}})
 }
@@ -117,7 +117,7 @@ import java.time.format.DateTimeFormatter
     val revision by app.habits.events.collectAsStateWithLifecycle()
     var now by remember { mutableLongStateOf(android.os.SystemClock.elapsedRealtime()) }
     val focusActive=clock.running && clock.remaining(now,app.boot)>0
-    val safe=com.unscroll.app.service.protectedPackages(app)
+    val safe by model.safePackages.collectAsStateWithLifecycle()
     val candidates=(rules.flatMap { it.packages() } + if(focusActive) prefs?.focusApps.orEmpty() else emptySet()) + if(settings.asleep(java.time.ZonedDateTime.now())) settings.apps else emptySet()
     val hasActiveBreak=candidates.any { app.habits.breakUntil(it)!=null }
     LaunchedEffect(revision,hasActiveBreak) {
