@@ -1,15 +1,23 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 package com.unscroll.app.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.NorthEast
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.graphics.graphicsLayer
@@ -27,33 +35,67 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 @Composable internal fun CircleArrow(label: String, onClick: () -> Unit) {
-    FilledIconButton(onClick=onClick,modifier=Modifier.size(48.dp).semantics { contentDescription=label },
+    FilledIconButton(shapes=IconButtonDefaults.shapes(),onClick=onClick,modifier=Modifier.size(48.dp).semantics { contentDescription=label },
         colors=IconButtonDefaults.filledIconButtonColors(containerColor=MaterialTheme.colorScheme.onSurface,contentColor=MaterialTheme.colorScheme.surface)) {
         Icon(Icons.Rounded.NorthEast,null,Modifier.size(22.dp))
     }
 }
 
-@Composable internal fun GoalHero(goal: String, onClick: () -> Unit) {
+@Composable internal fun GoalHero(
+    goal: String,
+    onClick: () -> Unit,
+    progress: Float? = null,
+    screenTimeLabel: String? = null,
+    statusLabel: String? = null
+) {
     val source=remember { MutableInteractionSource() }
-    val scale=pressScale(source)
     val pressed by source.collectIsPressedAsState()
+    val heroInk=MaterialTheme.colorScheme.onTertiaryContainer
+    val animatedProgress by animateFloatAsState(
+        targetValue=(progress ?: 0f).coerceIn(0f,1f),
+        animationSpec=MaterialTheme.motionScheme.defaultSpatialSpec(),
+        label="Goal progress"
+    )
+    val effects=MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    val slide=MaterialTheme.motionScheme.fastSpatialSpec<androidx.compose.ui.unit.IntOffset>()
     Card(elevation=flatCardElevation(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.tertiaryContainer),shape=MaterialTheme.shapes.extraLarge) {
-        Column(Modifier.fillMaxWidth().padding(20.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.fillMaxWidth().padding(20.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Text(java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMM")),style=MaterialTheme.typography.bodySmall)
-                    Text("Less scrolling.\nMore living.",style=MaterialTheme.typography.headlineMedium)
-                    Text("$goal daily goal",style=MaterialTheme.typography.bodyMedium)
+                    Text(java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMM")),style=MaterialTheme.typography.bodySmall,color=heroInk.copy(alpha=.8f))
+                    if(screenTimeLabel!=null) {
+                        AnimatedContent(screenTimeLabel,transitionSpec={
+                            (fadeIn(effects)+slideInVertically(slide) { it/4 })
+                                .togetherWith(fadeOut(effects)+slideOutVertically(slide) { -it/4 })
+                        },label="Today screen time") { value ->
+                            Text(value,style=MaterialTheme.typography.displayMedium,color=heroInk,maxLines=1)
+                        }
+                        if(statusLabel!=null) Surface(color=heroInk.copy(alpha=.12f),shape=CircleShape) {
+                            Text(statusLabel,style=MaterialTheme.typography.labelMedium,color=heroInk,modifier=Modifier.padding(horizontal=10.dp,vertical=4.dp))
+                        }
+                    } else {
+                        Text("Less scrolling.\nMore living.",style=MaterialTheme.typography.headlineMedium,color=heroInk)
+                    }
+                    if(progress!=null) Box(Modifier.fillMaxWidth().height(7.dp).clip(CircleShape).background(heroInk.copy(alpha=.14f))) {
+                        Box(Modifier.fillMaxWidth(animatedProgress).fillMaxHeight().clip(CircleShape).background(heroInk))
+                    }
                 }
-                Buddy(Modifier.width(104.dp).height(156.dp).padding(4.dp),Color(0xFF30B4DB),active=pressed)
+                Buddy(Modifier.width(92.dp).height(132.dp).padding(2.dp),Color(0xFF30B4DB),active=pressed)
             }
-            Surface(onClick=onClick,interactionSource=source,
-                modifier=Modifier.graphicsLayer { scaleX=scale.value; scaleY=scale.value },
-                color=MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha=.10f),shape=CircleShape) {
-                Row(Modifier.fillMaxWidth().padding(start=18.dp,end=5.dp,top=5.dp,bottom=5.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Text("Choose your goal",Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
-                    ArrowMark()
-                }
+            Button(
+                onClick=onClick,
+                interactionSource=source,
+                elevation=null,
+                shapes=ButtonDefaults.shapes(),
+                contentPadding=PaddingValues(start=18.dp,end=5.dp,top=5.dp,bottom=5.dp),
+                colors=ButtonDefaults.buttonColors(
+                    containerColor=heroInk.copy(alpha=.10f),
+                    contentColor=heroInk
+                ),
+                modifier=Modifier.fillMaxWidth().heightIn(min=52.dp)
+            ) {
+                Text("$goal daily goal",Modifier.weight(1f),style=MaterialTheme.typography.labelLarge)
+                ArrowMark()
             }
         }
     }
@@ -61,10 +103,9 @@ import androidx.compose.ui.unit.dp
 
 @Composable internal fun ActionTile(title: String, detail: String, color: Color, onClick: () -> Unit, modifier: Modifier=Modifier, flower: Boolean=false) {
     val source=remember { MutableInteractionSource() }
-    val scale=pressScale(source)
     val pressed by source.collectIsPressedAsState()
     Card(elevation=flatCardElevation(),onClick=onClick,interactionSource=source,
-        modifier=modifier.graphicsLayer { scaleX=scale.value; scaleY=scale.value },
+        modifier=modifier,
         shape=MaterialTheme.shapes.large,colors=CardDefaults.cardColors(containerColor=color,contentColor=featureContentColor(MaterialTheme.colorScheme,color))) {
         Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
             Text(title,style=MaterialTheme.typography.titleMedium)

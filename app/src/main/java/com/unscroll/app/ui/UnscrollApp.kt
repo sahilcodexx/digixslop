@@ -6,8 +6,14 @@ import android.net.Uri
 import android.os.SystemClock
 import android.provider.Settings
 import androidx.compose.animation.*
-import androidx.compose.animation.core.updateTransition
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.updateTransition
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.graphics.graphicsLayer
@@ -27,6 +33,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -53,6 +60,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 internal val LocalAppDetails=staticCompositionLocalOf<(String)->Unit> { {} }
+internal val LocalQuickLock=staticCompositionLocalOf<((String)->Unit)?> { null }
 
 private data class Destination(val route: String, val icon: ImageVector, val selectedIcon: ImageVector)
 private val destinations = listOf(Destination("Today", Icons.Outlined.Home, Icons.Rounded.Home), Destination("Insights", Icons.Outlined.Leaderboard, Icons.Rounded.Leaderboard), Destination("Limits", Icons.Outlined.Lock, Icons.Rounded.Lock), Destination("Focus", Icons.Outlined.Timer, Icons.Rounded.Timer))
@@ -91,14 +99,17 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
         val screenOffset = with(LocalDensity.current) { 18.dp.roundToPx() }
         val today by model.today.collectAsStateWithLifecycle()
         val savedRules by model.limits.collectAsStateWithLifecycle()
+        val safePackages by model.safePackages.collectAsStateWithLifecycle()
         val app=LocalContext.current.applicationContext as com.unscroll.app.UnscrollApplication
         val habits by app.habits.settings.collectAsStateWithLifecycle()
         val habitRevision by app.habits.events.collectAsStateWithLifecycle()
-        val restricted=remember(savedRules,today,habits,habitRevision) {
-            savedRules.flatMap { it.packages() }.toSet().filter { it !in com.unscroll.app.service.protectedPackages(app) && app.habits.breakUntil(it)==null && restrictedApp(it,savedRules,today) }.toSet()
+        val restricted=remember(savedRules,today,habits,habitRevision,safePackages) {
+            savedRules.flatMap { it.packages() }.toSet().filter { it !in safePackages && app.habits.breakUntil(it)==null && restrictedApp(it,savedRules,today) }.toSet()
         }
         val busy by model.busy.collectAsStateWithLifecycle()
         val error by model.error.collectAsStateWithLifecycle()
+        var quickLimitPkg by rememberSaveable { mutableStateOf<String?>(null) }
+        val installedApps by model.installed.collectAsStateWithLifecycle()
         val messages=remember { SnackbarHostState() }
         LaunchedEffect(error,route) { if(error!=null && route!="Today") messages.showSnackbar(error!!) }
         BoxWithConstraints {
@@ -120,22 +131,53 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
                 }) {
                 CenterAlignedTopAppBar(
                     colors=TopAppBarDefaults.topAppBarColors(containerColor=Color.Transparent,scrolledContainerColor=Color.Transparent),
-                    title={ Crossfade(targetState=route,animationSpec=screenFade,label="Page title") { title ->
-                        Text(if(title=="Today") "Daily check-in" else if(title=="App/{package}") "App details" else title,style=MaterialTheme.typography.titleMedium)
-                    } },
+                    title={
+                        val titleText=when(route) { "App/{package}" -> "App details"; else -> route }
+                        val titleEffects=MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+                        val titleSlide=MaterialTheme.motionScheme.fastSpatialSpec<androidx.compose.ui.unit.IntOffset>()
+                        AnimatedContent(targetState=titleText,transitionSpec={
+                            (fadeIn(titleEffects)+slideInVertically(titleSlide) { it/3 })
+                                .togetherWith(fadeOut(titleEffects)+slideOutVertically(titleSlide) { -it/3 })
+                        },label="Page title") { title ->
+                            Text(title,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
+                        }
+                    },
                     navigationIcon={
-                        if(route !in destinations.map { it.route }) IconButton(onClick={nav.popBackStack()}) { Icon(Icons.AutoMirrored.Rounded.ArrowBack,"Back") }
-                        else Surface(shape=CircleShape,color=MaterialTheme.colorScheme.primaryContainer,modifier=Modifier.padding(start=16.dp).size(40.dp)) {
-                            Box(contentAlignment=Alignment.Center) { Icon(Icons.Rounded.Spa,null,Modifier.size(22.dp)) }
+                        if(route !in destinations.map { it.route }) FilledTonalIconButton(
+                            shapes=IconButtonDefaults.shapes(),
+                            colors=IconButtonDefaults.filledTonalIconButtonColors(containerColor=MaterialTheme.colorScheme.surfaceContainer),
+                            onClick={nav.popBackStack()},
+                            modifier=Modifier.padding(start=12.dp)
+                        ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack,"Back") }
+                        else Surface(shape=CircleShape,color=MaterialTheme.colorScheme.primaryContainer,contentColor=MaterialTheme.colorScheme.onPrimaryContainer,modifier=Modifier.padding(start=16.dp).size(40.dp)) {
+                            Box(contentAlignment=Alignment.Center) {
+                                Text("d",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+                            }
                         }
                     },
                     actions={
-                        if(route=="Today" || route=="Insights") IconButton(onClick={model.refresh(true)},enabled=!busy,
-                            modifier=Modifier.semantics { contentDescription=if(busy) "Refreshing usage" else "Refresh usage" }) {
-                            if(busy) CircularProgressIndicator(Modifier.size(20.dp),strokeWidth=2.dp)
-                            else Icon(Icons.Rounded.Refresh,null)
+                        if(route=="Today" || route=="Insights") {
+                            val spin=if(busy) {
+                                val t=rememberInfiniteTransition(label="Refresh spin")
+                                t.animateFloat(0f,360f,infiniteRepeatable(tween(900,easing=LinearEasing),RepeatMode.Restart),label="Refresh angle").value
+                            } else 0f
+                            FilledTonalIconButton(
+                                shapes=IconButtonDefaults.shapes(),
+                                colors=IconButtonDefaults.filledTonalIconButtonColors(containerColor=MaterialTheme.colorScheme.surfaceContainer),
+                                onClick={model.refresh(true)},
+                                enabled=!busy,
+                                modifier=Modifier.padding(end=4.dp).semantics { contentDescription=if(busy) "Refreshing usage" else "Refresh usage" }
+                            ) {
+                                Icon(Icons.Rounded.Refresh,null,Modifier.graphicsLayer { rotationZ=spin })
+                            }
                         }
-                        if(route in destinations.map { it.route }) FilledTonalIconButton(colors=IconButtonDefaults.filledTonalIconButtonColors(containerColor=MaterialTheme.colorScheme.surfaceContainer),onClick={nav.navigate("Settings")},modifier=Modifier.padding(end=12.dp)) { Icon(Icons.Rounded.Tune,"Settings") } }
+                        if(route in destinations.map { it.route }) FilledTonalIconButton(
+                            shapes=IconButtonDefaults.shapes(),
+                            colors=IconButtonDefaults.filledTonalIconButtonColors(containerColor=MaterialTheme.colorScheme.surfaceContainer),
+                            onClick={nav.navigate("Settings")},
+                            modifier=Modifier.padding(end=12.dp)
+                        ) { Icon(Icons.Rounded.Tune,"Settings") }
+                    }
                 )
                 }
             }) { padding ->
@@ -143,7 +185,7 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
                 Row(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
                     if(expanded) NavigationRail(containerColor=MaterialTheme.colorScheme.background) { destinations.forEach { d -> NavigationRailItem(selected=route==d.route,onClick={nav.navigate(d.route) { popUpTo("Today") { saveState=true }; launchSingleTop=true; restoreState=true }},icon={Icon(if(route==d.route) d.selectedIcon else d.icon,null)},label={Text(d.route)}) } }
                     Box(Modifier.weight(1f).fillMaxHeight()) {
-                        CompositionLocalProvider(LocalRestrictedApps provides restricted,LocalAppDetails provides { pkg -> nav.navigate("App/${Uri.encode(pkg)}") }) {
+                        CompositionLocalProvider(LocalRestrictedApps provides restricted,LocalAppDetails provides { pkg -> nav.navigate("App/${Uri.encode(pkg)}") },LocalQuickLock provides { pkg -> quickLimitPkg=pkg }) {
                         NavHost(nav,"Today",
                             enterTransition={
                                 val direction=pageDirection(initialState.destination.route,targetState.destination.route)
@@ -162,7 +204,17 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
                                 fadeOut(screenFade)+slideOutHorizontally(screenMotion) { -direction*screenOffset/2 }
                             }
                         ) {
-                            composable("Today") { CompositionLocalProvider(LocalContentBottomPadding provides if(expanded) 24.dp else 112.dp) { TodayScreen(today,p,error,model::refresh,{nav.navigate("Focus")},{nav.navigate("All apps")},{nav.navigate("Limits")},{nav.navigate("Settings")},{nav.navigate("Insights")}) } }
+                            composable("Today") { CompositionLocalProvider(LocalContentBottomPadding provides if(expanded) 24.dp else 112.dp) {
+                                val clock by model.clock.collectAsStateWithLifecycle()
+                                val focusActive=clock.remainingMs>0 && clock.running
+                                val scheduledFocus=focusScheduleRule(p)?.takeIf { it.schedule?.contains(java.time.ZonedDateTime.now())==true }
+                                TodayScreen(today,p,error,model::refresh,{nav.navigate("Focus")},{nav.navigate("All apps")},{nav.navigate("Limits")},{nav.navigate("Settings")},{nav.navigate("Insights")},
+                                    busy=busy,focusLabel=when {
+                                        focusActive -> "Focus active · ${durationLabel(clock.remaining(SystemClock.elapsedRealtime(),model.boot))} left"
+                                        scheduledFocus!=null -> "Scheduled focus until ${"%02d:%02d".format(p.focusScheduleEnd/60,p.focusScheduleEnd%60)}"
+                                        else -> null
+                                    })
+                            } }
                             composable("Insights") { CompositionLocalProvider(LocalContentBottomPadding provides if(expanded) 24.dp else 112.dp) { InsightsScreen(model,today.available,p.goalMinutes) } }
                             composable("Limits") { CompositionLocalProvider(LocalContentBottomPadding provides if(expanded) 24.dp else 112.dp) { LimitsScreen(model) } }
                             composable("Focus") { CompositionLocalProvider(LocalContentBottomPadding provides if(expanded) 24.dp else 112.dp) { FocusScreen(model) } }
@@ -187,6 +239,10 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
                     }
                 }
                 }
+                quickLimitPkg?.let { pkg ->
+                    val existing=individualAppLimit(savedRules,pkg)
+                    LimitEditor(existing,installedApps,model,{quickLimitPkg=null},setOf(pkg),"DAILY",simple=true,saved={quickLimitPkg=null})
+                }
             }
         }
     }
@@ -209,22 +265,25 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
             Row(Modifier.selectableGroup(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                 destinations.forEachIndexed { index,destination ->
                     val selected=destination.route==route
-                    val source=remember(destination.route) { MutableInteractionSource() }
-                    val scale=pressScale(source)
                     val selectedInk=MaterialTheme.colorScheme.onPrimaryContainer
                     val ink by selection.animateColor(transitionSpec={ colorEffects },label="Dock ink $index") {
                         if(it==index) selectedInk else Color(0xFFD6CEDD)
                     }
-                    Surface(selected=selected,interactionSource=source,onClick={onNavigate(destination.route)},
-                        modifier=Modifier.size(52.dp).graphicsLayer { scaleX=scale.value; scaleY=scale.value }
+                    Surface(selected=selected,onClick={onNavigate(destination.route)},
+                        modifier=Modifier.size(52.dp)
                             .semantics { role=Role.Tab; contentDescription=destination.route },
                         shape=CircleShape,color=Color.Transparent,
                         contentColor=ink) {
+                        val iconPop by selection.animateFloat(transitionSpec={ spatial },label="Dock icon scale $index") {
+                            if(it==index) 1.08f else 0.94f
+                        }
                         Box(contentAlignment=Alignment.Center) {
                             selection.AnimatedContent(contentKey={it==index},transitionSpec={
-                                fadeIn(effects).togetherWith(fadeOut(effects))
+                                (fadeIn(effects)+scaleIn(spatial,initialScale=.78f))
+                                    .togetherWith(fadeOut(effects)+scaleOut(spatial,targetScale=.78f))
                             }) { current ->
-                                Icon(if(current==index) destination.selectedIcon else destination.icon,null,Modifier.size(24.dp))
+                                Icon(if(current==index) destination.selectedIcon else destination.icon,null,
+                                    Modifier.size(24.dp).graphicsLayer { scaleX=iconPop; scaleY=iconPop })
                             }
                         }
                     }
@@ -252,13 +311,37 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
         Text("Focus sessions work without this permission.",style=MaterialTheme.typography.bodySmall)
     } }
 }
-@Composable internal fun TodayScreen(data: UsageSnapshot,p: Preferences,error: String?,refresh: () -> Unit,focus: () -> Unit,allApps: () -> Unit,limits: () -> Unit,settings: () -> Unit,insights: () -> Unit) {
+@Composable internal fun TodayScreen(data: UsageSnapshot,p: Preferences,error: String?,refresh: () -> Unit,focus: () -> Unit,allApps: () -> Unit,limits: () -> Unit,settings: () -> Unit,insights: () -> Unit,busy: Boolean=false,focusLabel: String?=null) {
+    PullToRefreshBox(isRefreshing=busy,onRefresh=refresh) {
     ScreenColumn {
-        GoalHero(goalDurationLabel(p.goalMinutes),settings)
+        focusLabel?.let { label ->
+            Surface(onClick=focus,shape=CircleShape,color=MaterialTheme.colorScheme.secondaryContainer,modifier=Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(horizontal=16.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                    Icon(Icons.Rounded.Timer,null,Modifier.size(18.dp))
+                    Text(label,style=MaterialTheme.typography.labelLarge,modifier=Modifier.weight(1f))
+                    Icon(Icons.AutoMirrored.Rounded.ArrowForward,null,Modifier.size(18.dp))
+                }
+            }
+        }
+        val goalProgress=if(data.available && p.goalMinutes>0) data.totalMs.toFloat()/(p.goalMinutes*60_000f) else null
+        val remainingMs=p.goalMinutes*60_000L-data.totalMs
+        val heroStatus=if(!data.available) null else when {
+            remainingMs<0L -> "${durationLabel(-remainingMs)} over goal"
+            remainingMs==0L -> "Goal reached"
+            remainingMs<60_000L -> "<1m left today"
+            else -> "${durationLabel(remainingMs)} left today"
+        }
+        GoalHero(
+            goal=goalDurationLabel(p.goalMinutes),
+            onClick=settings,
+            progress=goalProgress,
+            screenTimeLabel=if(data.available) durationLabel(data.totalMs) else null,
+            statusLabel=heroStatus
+        )
         if(error!=null) { Text(error,color=MaterialTheme.colorScheme.error); TextButton(onClick=refresh){Text("Try again")} }
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             Text("App monitoring",style=MaterialTheme.typography.titleMedium,modifier=Modifier.weight(1f))
-            FilledTonalIconButton(colors=IconButtonDefaults.filledTonalIconButtonColors(containerColor=MaterialTheme.colorScheme.surfaceContainer),onClick=limits) { Icon(Icons.Rounded.Add,"Add app limit") }
+            FilledTonalIconButton(shapes=IconButtonDefaults.shapes(),colors=IconButtonDefaults.filledTonalIconButtonColors(containerColor=MaterialTheme.colorScheme.surfaceContainer),onClick=limits) { Icon(Icons.Rounded.Add,"Add app limit") }
             data.apps.take(3).forEach { AppIcon(it.packageName,it.label) }
         }
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
@@ -267,20 +350,16 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
         }
         if(!data.available) AccessCard() else {
             Card(elevation=flatCardElevation(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceContainer),shape=MaterialTheme.shapes.large) {
-                Column(Modifier.fillMaxWidth().padding(20.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+                Column(Modifier.fillMaxWidth().padding(20.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
                     Row(verticalAlignment=Alignment.CenterVertically) {
-                        Text("Your screen time",style=MaterialTheme.typography.titleMedium,modifier=Modifier.weight(1f))
+                        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                            Text("Today by hour",style=MaterialTheme.typography.titleMedium)
+                            val peakMs=data.hourly.maxOrNull() ?: 0L
+                            if(peakMs>0L) Text("Peak ${durationLabel(peakMs)}",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         CircleArrow("View usage insights",insights)
                     }
-                    Row(verticalAlignment=Alignment.Bottom,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                        Text(durationLabel(data.totalMs),style=MaterialTheme.typography.displayMedium)
-                        Text("today",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.padding(bottom=8.dp))
-                    }
                     UsageChart(data.hourly,listOf("00","06","12","18","24"),"Hourly app usage. Peak ${durationLabel(data.hourly.maxOrNull() ?: 0)}.")
-                    Surface(color=MaterialTheme.colorScheme.primaryContainer,shape=CircleShape) {
-                        Text(goalStatusLabel(p.goalMinutes*60_000L-data.totalMs),
-                            style=MaterialTheme.typography.labelMedium,modifier=Modifier.padding(horizontal=14.dp,vertical=8.dp))
-                    }
                 }
             }
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
@@ -293,29 +372,61 @@ internal fun pageDirection(from: String?,to: String?,pop: Boolean=false): Int {
             InfoDisclosure("About your usage","Usage time and opening counts are estimates. Missing Android events and multi-window use can affect totals.")
         }
     }
+    }
 }
 @Composable private fun Metric(label: String,value: String,modifier: Modifier=Modifier) { Surface(modifier=modifier,shape=MaterialTheme.shapes.large,color=MaterialTheme.colorScheme.surfaceContainer) { Column(Modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) { Text(value,style=MaterialTheme.typography.headlineMedium); Text(label,style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant) } } }
 @Composable private fun AppRow(app: AppUsage) {
     val open=LocalAppDetails.current
+    val quickLock=LocalQuickLock.current
+    val locked=app.packageName in LocalRestrictedApps.current
     ListItem(modifier=Modifier.clickable { open(app.packageName) },headlineContent={Text(app.label,style=MaterialTheme.typography.titleMedium)},
-        supportingContent={Text("${app.openings} estimated openings",style=MaterialTheme.typography.bodySmall)},
+        supportingContent={Text("${app.openings} opens",style=MaterialTheme.typography.bodySmall)},
         leadingContent={AppIcon(app.packageName,app.label)},
-        trailingContent={Text(durationLabel(app.durationMs),style=MaterialTheme.typography.titleMedium)},
+        trailingContent={
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                Text(durationLabel(app.durationMs),style=MaterialTheme.typography.titleMedium)
+                if(quickLock!=null) IconButton(shapes=IconButtonDefaults.shapes(),onClick={quickLock(app.packageName)},modifier=Modifier.size(36.dp)) {
+                    Icon(if(locked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,"Limit ${app.label}",Modifier.size(18.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        },
         colors=ListItemDefaults.colors(containerColor=Color.Transparent))
 }
 @Composable internal fun AppList(apps: List<AppUsage>) {
     if(apps.isNotEmpty()) Surface(color=MaterialTheme.colorScheme.surfaceContainer,shape=MaterialTheme.shapes.large) {
-        Column { apps.forEach { AppRow(it) } }
+        Column {
+            apps.forEachIndexed { index,app ->
+                AppRow(app)
+                if(index<apps.lastIndex) HorizontalDivider(Modifier.padding(start=76.dp,end=16.dp),color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.35f))
+            }
+        }
     }
 }
 @Composable internal fun EmptyState(title: String,body: String) { Column(Modifier.fillMaxWidth().padding(vertical=24.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) { Text(title,style=MaterialTheme.typography.titleLarge); Text(body,color=MaterialTheme.colorScheme.onSurfaceVariant) } }
 @Composable private fun AppsScreen(apps: List<AppUsage>) {
     var query by rememberSaveable { mutableStateOf("") }
-    Column(Modifier.fillMaxSize().padding(horizontal=24.dp).padding(top=LocalContentTopPadding.current)) {
+    val filtered=apps.filter { matchesAppSearch(it,query) }
+    Column(
+        Modifier.fillMaxSize().padding(horizontal=16.dp).padding(top=LocalContentTopPadding.current),
+        verticalArrangement=Arrangement.spacedBy(12.dp)
+    ) {
         AppSearchField(query,{query=it})
-        val filtered=apps.filter { matchesAppSearch(it,query) }
-        if(filtered.isEmpty()) EmptyState(if(query.isBlank()) "No usage yet" else "No matching apps",if(query.isBlank()) "App activity appears here after usage access is connected." else "Try another app name.")
-        LazyColumn(Modifier.clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainer)) { items(filtered,key={it.packageName}) { Box(Modifier.animateItem(fadeInSpec=AppMotion.fastEffectsSpec(),placementSpec=AppMotion.defaultSpatialSpec(),fadeOutSpec=AppMotion.fastEffectsSpec())) { AppRow(it) } } }
+        if(filtered.isEmpty()) {
+            EmptyState(if(query.isBlank()) "No usage yet" else "No matching apps",if(query.isBlank()) "App activity appears here after usage access is connected." else "Try another app name.")
+        } else {
+            LazyColumn(
+                modifier=Modifier.fillMaxWidth().weight(1f).padding(bottom=LocalContentBottomPadding.current).clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainer),
+                contentPadding=PaddingValues(vertical=4.dp)
+            ) {
+                items(filtered.size,key={filtered[it].packageName}) { index ->
+                    val app=filtered[index]
+                    Column(Modifier.animateItem(fadeInSpec=AppMotion.fastEffectsSpec(),placementSpec=AppMotion.defaultSpatialSpec(),fadeOutSpec=AppMotion.fastEffectsSpec())) {
+                        AppRow(app)
+                        if(index<filtered.lastIndex) HorizontalDivider(Modifier.padding(start=76.dp,end=16.dp),color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.35f))
+                    }
+                }
+            }
+        }
     }
 }
 @Composable private fun SettingsScreen(p: Preferences,update: (Preferences)->Unit,usage: Boolean,widgets: () -> Unit,health: () -> Unit,privacy: () -> Unit,data: () -> Unit,habits: () -> Unit) {
