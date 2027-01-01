@@ -1,4 +1,4 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 package com.unscroll.app.ui
 
 import androidx.compose.foundation.layout.*
@@ -37,26 +37,33 @@ internal val LocalContentBottomPadding = staticCompositionLocalOf { 24.dp }
     color: Color=MaterialTheme.colorScheme.surfaceContainer,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Surface(modifier=modifier.fillMaxWidth().animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec()),color=color,shape=MaterialTheme.shapes.large,tonalElevation=0.dp,shadowElevation=0.dp) {
+    Surface(modifier=modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).animateContentSize(AppMotion.heightSettle),color=color,shape=MaterialTheme.shapes.large,tonalElevation=0.dp,shadowElevation=0.dp) {
         Column(Modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(16.dp),content=content)
     }
 }
 
 @Composable internal fun ChoicePill(label: String,selected: Boolean,onClick: () -> Unit,modifier: Modifier=Modifier) {
-    val source=remember { MutableInteractionSource() }
-    val scale=pressScale(source)
-    val face by animateColorAsState(if(selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceContainer,
-        MaterialTheme.motionScheme.fastEffectsSpec(),label="Choice fill")
-    val ink by animateColorAsState(if(selected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface,
-        MaterialTheme.motionScheme.fastEffectsSpec(),label="Choice label")
-    Surface(selected=selected,onClick=onClick,interactionSource=source,
-        modifier=modifier.heightIn(min=48.dp).graphicsLayer { scaleX=scale.value; scaleY=scale.value }
-            .semantics { role=Role.RadioButton },shape=CircleShape,tonalElevation=0.dp,shadowElevation=0.dp,
-        color=face,contentColor=ink) {
-        Box(Modifier.fillMaxWidth().heightIn(min=48.dp).padding(horizontal=12.dp,vertical=10.dp),contentAlignment=Alignment.Center) {
-            Text(label,style=MaterialTheme.typography.labelLarge.copy(fontFeatureSettings="tnum"),textAlign=TextAlign.Center,
-                fontWeight=if(selected) FontWeight.SemiBold else FontWeight.Medium)
-        }
+    ToggleButton(
+        checked=selected,
+        onCheckedChange={ onClick() },
+        modifier=modifier.heightIn(min=48.dp).semantics { role=Role.RadioButton },
+        shapes=ToggleButtonDefaults.shapes(),
+        elevation=null,
+        contentPadding=PaddingValues(horizontal=12.dp,vertical=10.dp),
+        colors=ToggleButtonDefaults.toggleButtonColors(
+            containerColor=MaterialTheme.colorScheme.surfaceContainer,
+            contentColor=MaterialTheme.colorScheme.onSurface,
+            checkedContainerColor=MaterialTheme.colorScheme.onSurface,
+            checkedContentColor=MaterialTheme.colorScheme.surface
+        )
+    ) {
+        Text(
+            label,
+            style=MaterialTheme.typography.labelLarge.copy(fontFeatureSettings="tnum"),
+            textAlign=TextAlign.Center,
+            fontWeight=if(selected) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines=1
+        )
     }
 }
 
@@ -70,7 +77,7 @@ internal val LocalContentBottomPadding = staticCompositionLocalOf { 24.dp }
     val valueMotion=MaterialTheme.motionScheme.fastSpatialSpec<androidx.compose.ui.unit.IntOffset>()
     Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-            FilledIconButton(onClick={onChange((minutes-step).coerceIn(range))},enabled=minutes>range.first,modifier=Modifier.size(48.dp),
+            FilledIconButton(shapes=IconButtonDefaults.shapes(),onClick={onChange((minutes-step).coerceIn(range))},enabled=minutes>range.first,modifier=Modifier.size(48.dp),
                 colors=IconButtonDefaults.filledIconButtonColors(containerColor=MaterialTheme.colorScheme.surfaceContainer,contentColor=MaterialTheme.colorScheme.onSurface)) {
                 Icon(Icons.Rounded.Remove,"Decrease $label by $step minutes")
             }
@@ -82,7 +89,7 @@ internal val LocalContentBottomPadding = staticCompositionLocalOf { 24.dp }
                         .using(SizeTransform(sizeAnimationSpec={_,_ -> sizeMotion}))
                 },label="Duration change") { value -> Text(value.second,style=valueStyle,textAlign=TextAlign.Center) }
             }
-            FilledIconButton(onClick={onChange((minutes+step).coerceIn(range))},enabled=minutes<range.last,modifier=Modifier.size(48.dp),
+            FilledIconButton(shapes=IconButtonDefaults.shapes(),onClick={onChange((minutes+step).coerceIn(range))},enabled=minutes<range.last,modifier=Modifier.size(48.dp),
                 colors=IconButtonDefaults.filledIconButtonColors(containerColor=MaterialTheme.colorScheme.surfaceContainer,contentColor=MaterialTheme.colorScheme.onSurface)) {
                 Icon(Icons.Rounded.Add,"Increase $label by $step minutes")
             }
@@ -135,18 +142,11 @@ internal fun goalDurationLabel(minutes: Int): String = durationLabel(minutes*60_
     hoveredElevation=0.dp,draggedElevation=0.dp,disabledElevation=0.dp
 )
 
-@Composable internal fun pressScale(source: MutableInteractionSource): State<Float> {
-    val pressed by source.collectIsPressedAsState()
-    return animateFloatAsState(if(pressed) .97f else 1f,
-        animationSpec=if(pressed) AppMotion.press else AppMotion.release,label="Press response")
-}
-
 @Composable internal fun InfoDisclosure(title: String,body: String) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val effects=MaterialTheme.motionScheme.fastEffectsSpec<Float>()
-    val spatial=MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntSize>()
     val angle by animateFloatAsState(if(expanded) 180f else 0f,MaterialTheme.motionScheme.fastSpatialSpec(),label="Disclosure arrow")
-    Surface(color=MaterialTheme.colorScheme.surfaceContainer,shape=MaterialTheme.shapes.large) {
+    Surface(modifier=Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large),color=MaterialTheme.colorScheme.surfaceContainer,shape=MaterialTheme.shapes.large,tonalElevation=0.dp,shadowElevation=0.dp) {
         Column {
             Surface(onClick={expanded=!expanded},color=Color.Transparent,
                 modifier=Modifier.semantics { stateDescription=if(expanded) "Expanded" else "Collapsed" }) {
@@ -155,7 +155,11 @@ internal fun goalDurationLabel(minutes: Int): String = durationLabel(minutes*60_
                     Icon(Icons.Rounded.ExpandMore,null,Modifier.size(22.dp).graphicsLayer { rotationZ=angle })
                 }
             }
-            AnimatedVisibility(expanded,enter=expandVertically(spatial)+fadeIn(effects),exit=shrinkVertically(spatial)+fadeOut(effects)) {
+            AnimatedVisibility(
+                visible=expanded,
+                enter=expandVertically(AppMotion.heightSettle,expandFrom=Alignment.Top)+fadeIn(effects),
+                exit=shrinkVertically(AppMotion.heightSettle,shrinkTowards=Alignment.Top)+fadeOut(effects)
+            ) {
                 Text(body,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier=Modifier.fillMaxWidth().padding(start=20.dp,end=20.dp,bottom=20.dp))
             }
@@ -167,4 +171,48 @@ internal fun goalStatusLabel(remainingMs: Long): String = when {
     remainingMs<=0 -> "Daily goal reached"
     remainingMs<60_000 -> "<1m left today"
     else -> "${durationLabel(remainingMs)} left today"
+}
+
+/** Shared time picker dialog supporting both radial dial and keyboard entry. */
+@Composable internal fun TimeChoiceDialog(
+    title: String,
+    initialMinutes: Int,
+    otherMinutes: Int,
+    sameError: String,
+    onDismiss: () -> Unit,
+    onSave: (Int) -> Unit
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var useDial by rememberSaveable { mutableStateOf(true) }
+    var timeError by remember { mutableStateOf<String?>(null) }
+    val state = rememberTimePickerState(
+        initialHour = initialMinutes / 60,
+        initialMinute = initialMinutes % 60,
+        is24Hour = android.text.format.DateFormat.is24HourFormat(context)
+    )
+    AlertDialog(
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        onDismissRequest = onDismiss,
+        title = {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(title, Modifier.weight(1f))
+                IconButton(onClick = { useDial = !useDial }) {
+                    Icon(if (useDial) Icons.Rounded.Keyboard else Icons.Rounded.Schedule, if (useDial) "Use keyboard input" else "Use dial picker")
+                }
+            }
+        },
+        text = {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (useDial) TimePicker(state) else TimeInput(state)
+                timeError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val value = state.hour * 60 + state.minute
+                if (value == otherMinutes) timeError = sameError else onSave(value)
+            }) { Text("Save time") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
 }
