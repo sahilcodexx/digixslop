@@ -11,6 +11,10 @@ import org.junit.Test
 private class FakeDao(initialLimits: List<LimitEntity>) : UnscrollDao {
     val rows = initialLimits.associateBy { it.id }.toMutableMap()
     override fun usage(from: String, to: String): Flow<List<DailyUsageEntity>> = flowOf(emptyList())
+    override suspend fun hourlyRange(from: String, to: String): List<DailyHourlyEntity> = emptyList()
+    override suspend fun upsertHourly(row: DailyHourlyEntity) {}
+    override suspend fun deleteHourlyBefore(date: String) {}
+    override suspend fun clearHourly() {}
     override suspend fun upsertUsage(rows: List<DailyUsageEntity>) {}
     override suspend fun deleteDay(date: String) {}
     override fun limits(): Flow<List<LimitEntity>> = flowOf(rows.values.toList())

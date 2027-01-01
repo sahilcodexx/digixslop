@@ -1,13 +1,19 @@
 package com.unscroll.app.domain
 
+import com.unscroll.app.data.LimitEntity
 import com.unscroll.app.data.Preferences
 import com.unscroll.app.data.focusScheduleRule
+import com.unscroll.app.data.restrictedApp
+import com.unscroll.app.data.summary
+import com.unscroll.app.data.toRule
 import com.unscroll.app.data.validateBackupPreferences
 import com.unscroll.app.ui.matchedComparison
 import org.junit.Assert.*
 import org.junit.Test
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZonedDateTime
 
 class InsightsAndUsageTest {
     @Test fun weekWindowRunsSundayThroughSaturdayAcrossYearBoundary() {
@@ -110,5 +116,45 @@ class InsightsAndUsageTest {
         assertEquals(4, result!!.days)
         assertEquals(480_000L, result.currentMs)
         assertEquals(240_000L, result.previousMs)
+        val missingPrev = previous.map { it.first to day(0L, available = false) }
+        assertNull(matchedComparison(current, missingPrev, today))
+    }
+
+    @Test fun hourlyRoundTripAndMalformedFallback() {
+        val sample = List(24) { if (it == 9) 120_000L else if (it == 21) 45_000L else 0L }
+        assertEquals(sample, decodeHourly(encodeHourly(sample)))
+        assertEquals(List(24) { 0L }, decodeHourly("bad,data"))
+        assertEquals(List(24) { 0L }, decodeHourly(null))
+    }
+
+    @Test fun openingsLimitEnforcesDailyLaunchCount() {
+        val rule = LimitEntity(id = 7, packageName = "test.social", label = "Social", minutes = 5, mode = "OPENINGS")
+        assertEquals("5 opens daily", rule.summary())
+        assertEquals(RuleType.OPENINGS, rule.toRule().type)
+        val under = UsageSnapshot(apps = listOf(AppUsage("test.social", "Social", 10_000L, 4)), available = true)
+        val hit = UsageSnapshot(apps = listOf(AppUsage("test.social", "Social", 10_000L, 5)), available = true)
+        assertFalse(restrictedApp("test.social", listOf(rule), under))
+        assertTrue(restrictedApp("test.social", listOf(rule), hit))
+    }
+
+    @Test fun categoryOverridesApplyAndOvernightFocusCrossesMidnight() {
+        val apps = listOf(AppUsage("app.one", "One", 60_000L, 1, "Other"))
+        assertEquals(listOf("Productivity" to 60_000L), categoryTotals(apps, mapOf("app.one" to "Productivity")))
+
+        val overnight = Preferences(
+            focusApps = setOf("test.social"),
+            focusScheduleEnabled = true,
+            focusScheduleDays = 1 shl (DayOfWeek.MONDAY.value - 1),
+            focusScheduleStart = 22 * 60,
+            focusScheduleEnd = 6 * 60
+        )
+        val rule = focusScheduleRule(overnight)!!
+        val monLate = ZonedDateTime.of(2026, 12, 28, 23, 0, 0, 0, ZoneId.of("UTC"))
+        val tueEarly = ZonedDateTime.of(2026, 12, 29, 5, 30, 0, 0, ZoneId.of("UTC"))
+        val tueDay = ZonedDateTime.of(2026, 12, 29, 10, 0, 0, 0, ZoneId.of("UTC"))
+        val schedule = requireNotNull(rule.schedule)
+        assertTrue(schedule.contains(monLate))
+        assertTrue(schedule.contains(tueEarly))
+        assertFalse(schedule.contains(tueDay))
     }
 }
