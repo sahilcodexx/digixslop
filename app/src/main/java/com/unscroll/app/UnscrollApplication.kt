@@ -15,7 +15,7 @@ class UnscrollApplication : Application() {
     val scope=CoroutineScope(SupervisorJob()+Dispatchers.IO+CoroutineExceptionHandler { _,error ->
         android.util.Log.e("Unscroll","Background update failed",error)
     })
-    val database by lazy { Room.databaseBuilder(this, UnscrollDatabase::class.java, "unscroll.db").addMigrations(RULE_MIGRATION).build() }
+    val database by lazy { Room.databaseBuilder(this, UnscrollDatabase::class.java, "unscroll.db").addMigrations(RULE_MIGRATION,HOURLY_MIGRATION).build() }
     val preferences by lazy { PreferenceStore(this) }
     val habits by lazy { HabitStore(this,{ boot }) }
     val usage by lazy { UsageDataSource(this) }

@@ -110,8 +110,19 @@ fun shouldReplaceStoredDay(day: LocalDate, today: LocalDate, incoming: UsageSnap
     else -> incoming.historyAvailable && incoming.totalMs >= storedTotalMs
 }
 
-fun categoryTotals(apps: List<AppUsage>): List<Pair<String, Long>> =
+val appCategories = listOf("Social", "Games", "Video", "Audio", "Productivity", "News", "Photos", "Maps", "Other")
+
+fun encodeHourly(hourly: List<Long>): String = hourly.take(24).let { list ->
+    if (list.size == 24) list else list + List(24 - list.size) { 0L }
+}.joinToString(",") { it.coerceAtLeast(0L).toString() }
+
+fun decodeHourly(raw: String?): List<Long> {
+    val parsed = raw?.split(',')?.mapNotNull { it.toLongOrNull()?.coerceAtLeast(0L) } ?: return List(24) { 0L }
+    return if (parsed.size == 24) parsed else List(24) { 0L }
+}
+
+fun categoryTotals(apps: List<AppUsage>, overrides: Map<String, String> = emptyMap()): List<Pair<String, Long>> =
     apps.filter { it.durationMs > 0L }
-        .groupBy { it.category.ifBlank { "Other" } }
+        .groupBy { overrides[it.packageName]?.takeIf { c -> c in appCategories } ?: it.category.ifBlank { "Other" } }
         .map { (category, rows) -> category to rows.sumOf { it.durationMs } }
         .sortedByDescending { it.second }
