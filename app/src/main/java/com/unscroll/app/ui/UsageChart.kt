@@ -4,6 +4,7 @@ package com.unscroll.app.ui
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
@@ -89,7 +90,7 @@ internal fun chartAxisLabel(durationMs: Long): String = when {
             if(iconPackages!=null && iconPackages.size==values.size) {
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Start) {
                     iconPackages.forEachIndexed { index,pkg ->
-                        Box(Modifier.weight(1f),contentAlignment=Alignment.Center) {
+                        Box(Modifier.weight(1f).then(if(onSelect!=null) Modifier.clickable { onSelect(index) } else Modifier).padding(vertical=2.dp),contentAlignment=Alignment.Center) {
                             AppIcon(pkg,labels.getOrElse(index) { "" },size=26.dp)
                         }
                     }

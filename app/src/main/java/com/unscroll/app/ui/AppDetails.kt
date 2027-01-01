@@ -1,3 +1,4 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 package com.unscroll.app.ui
 
 import androidx.compose.foundation.background
@@ -98,8 +99,11 @@ private data class HourlyReading(val data: UsageSnapshot?=null,val failed: Boole
     val today by model.today.collectAsStateWithLifecycle()
     val apps by model.installed.collectAsStateWithLifecycle()
     val rules by model.limits.collectAsStateWithLifecycle()
+    val preferences by model.preferences.collectAsStateWithLifecycle()
     val previous by model.previousWeek.collectAsStateWithLifecycle()
     val label=apps.firstOrNull { it.packageName==packageName }?.label ?: week.flatMap { it.second.apps }.firstOrNull { it.packageName==packageName }?.label ?: packageName
+    val detectedCategory=today.apps.firstOrNull { it.packageName==packageName }?.category ?: week.flatMap { it.second.apps }.firstOrNull { it.packageName==packageName }?.category ?: "Other"
+    val activeCategory=preferences?.categoryOverrides?.get(packageName) ?: detectedCategory
     val existingLimit=individualAppLimit(rules,packageName)
     var editingLimit by remember { mutableStateOf(false) }
     var revision by remember { mutableIntStateOf(0) }
@@ -125,7 +129,7 @@ private data class HourlyReading(val data: UsageSnapshot?=null,val failed: Boole
             if(today.available) Text("${current?.openings ?: 0} estimated openings")
             Row(Modifier.fillMaxWidth(),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
                 Text(existingLimit?.let { if(it.enabled) it.summary() else "Limit paused" } ?: "No daily limit set",style=MaterialTheme.typography.bodySmall)
-                Button(colors=cardButtonColors(),elevation=null,onClick={editingLimit=true}) {
+                Button(colors=cardButtonColors(),elevation=null,shapes=ButtonDefaults.shapes(),onClick={editingLimit=true}) {
                     Text(if(existingLimit==null) "Set daily limit" else "Edit limit")
                 }
             }
@@ -149,6 +153,14 @@ private data class HourlyReading(val data: UsageSnapshot?=null,val failed: Boole
             Text("${selectedWeek.count { it.second.historyAvailable }}/7 days recorded",style=MaterialTheme.typography.bodySmall)
         }
         WeeklyComparison(selectedWeek,perApp(previous))
+        ContentPanel {
+            Text("Category",style=MaterialTheme.typography.titleLarge)
+            FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                com.unscroll.app.domain.appCategories.forEach { category ->
+                    FilterChip(selected=activeCategory==category,onClick={model.setCategoryOverride(packageName,category)},label={Text(category)})
+                }
+            }
+        }
         InfoDisclosure("About these readings","Opening counts and usage are estimated from Android events. Blank older days may be unavailable rather than zero; saved daily totals are used when live events are no longer retained.")
     }
     if(editingLimit) {
