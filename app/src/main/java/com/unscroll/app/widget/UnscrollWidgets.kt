@@ -192,7 +192,6 @@ object UnscrollWidgets {
                 views.setColorStateList(R.id.widget_secondary,"setBackgroundTintList",ColorStateList.valueOf(colors.surfaceContainer.toArgb()))
             } else {
                 views.setColorStateList(R.id.widget_panel,"setBackgroundTintList",ColorStateList.valueOf(colors.surfaceContainer.toArgb()))
-                views.setInt(R.id.widget_primary,"setBackgroundResource",R.drawable.widget_panel_light)
                 views.setColorStateList(R.id.widget_primary,"setBackgroundTintList",ColorStateList.valueOf(ink.copy(alpha=.1f).toArgb()))
                 views.setColorStateList(R.id.widget_primary_icon,"setBackgroundTintList",ColorStateList.valueOf(ink.toArgb()))
             }
@@ -227,7 +226,7 @@ object UnscrollWidgets {
         views.setOnClickPendingIntent(R.id.widget_refresh,action(app,UsageWidget::class.java,REFRESH))
         val hourly=if(fresh) parseWidgetHours(cache.getString("hourly",null)) else null
         val hasChart=hourly?.any { it>0 }==true
-        if(hasChart && hourly!=null) {
+        if(hasChart) {
             val colors=appColorScheme(app,prefs,isDark(app,prefs))
             views.setImageViewBitmap(R.id.widget_chart,widgetChart(app,hourly,colors.tertiary.toArgb(),colors.tertiaryContainer.toArgb()))
         }
