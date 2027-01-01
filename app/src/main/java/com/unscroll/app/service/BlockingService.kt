@@ -99,14 +99,15 @@ class BlockingService : AccessibilityService() {
                 val focusBlocked=focusActive && pkg in preferences.focusApps
                 val scheduledFocus=focusScheduleRule(preferences)?.takeIf { pkg in it.packages }
                 if(limits.isEmpty() && !focusBlocked && scheduledFocus==null && !habitApp) { app.limits.setBlockedPackage(null); removeOverlay(); return@launch }
-                val snapshot=if(limits.any { it.mode=="DAILY" }) app.usage.read(java.time.LocalDate.now()) else UsageSnapshot()
+                val snapshot=if(limits.any { it.mode=="DAILY" || it.mode=="OPENINGS" }) app.usage.read(java.time.LocalDate.now()) else UsageSnapshot()
                 if(activePackage!=pkg) return@launch
                 val now=ZonedDateTime.now()
                 val usage=snapshot.apps.associate { it.packageName to it.durationMs }
-                val rules=limits.filter { it.mode!="DAILY" || snapshot.available }.map { it.toRule() }+
+                val launches=snapshot.apps.associate { it.packageName to it.openings }
+                val rules=limits.filter { (it.mode!="DAILY" && it.mode!="OPENINGS") || snapshot.available }.map { it.toRule() }+
                     (if(focusBlocked) listOf(Rule(Long.MIN_VALUE,preferences.focusApps,RuleType.FOCUS)) else emptyList())+
                     listOfNotNull(scheduledFocus)
-                val decision=RuleEngine.evaluate(rules,RuleContext(pkg,now,usage,focusActive=focusActive,
+                val decision=RuleEngine.evaluate(rules,RuleContext(pkg,now,usage,launches=launches,focusActive=focusActive,
                     safePackages=safePackages,persistentMs=limits.associate { it.id to it.usedMs }))
                 app.limits.setBlockedPackage(if(decision!=null || bedtime) pkg else null)
                 if(decision!=null || bedtime) showOverlay(pkg,if(bedtime) "Your bedtime routine is active." else decision!!.reason,if(decision?.ruleId==Long.MIN_VALUE || decision?.ruleId==Long.MIN_VALUE+1) "Focus" else "Limits")

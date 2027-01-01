@@ -138,7 +138,7 @@ class LauncherRestrictions(private val app: UnscrollApplication) {
         val clock=app.preferences.focus.first()
         val focusActive=clock.running && clock.bootId==app.boot && clock.remaining(SystemClock.elapsedRealtime(),app.boot)>0
         val now=ZonedDateTime.now()
-        val usage=if(limits.any { it.mode=="DAILY" }) app.usage.read(now.toLocalDate()) else UsageSnapshot()
+        val usage=if(limits.any { it.mode=="DAILY" || it.mode=="OPENINGS" }) app.usage.read(now.toLocalDate()) else UsageSnapshot()
         val habits=app.habits.settings.value
         val scheduledFocus=focusScheduleRule(preferences)
         val candidates=(if(habits.bedtime) habits.apps else emptySet()) + limits.flatMap { it.packages() }.toSet() + (if(focusActive) preferences.focusApps else emptySet()) + (scheduledFocus?.packages ?: emptySet())
